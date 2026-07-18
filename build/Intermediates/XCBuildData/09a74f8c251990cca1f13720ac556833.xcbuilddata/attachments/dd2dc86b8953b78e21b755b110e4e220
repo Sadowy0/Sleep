@@ -1,0 +1,46 @@
+{
+  "" : {
+    "const-values" : "/Users/Mike/Documents/Projects/Github/Sleep/build/Intermediates/Sleep.build/Release/Sleep.build/Objects-normal/arm64/Sleep-primary.swiftconstvalues",
+    "dependencies" : "/Users/Mike/Documents/Projects/Github/Sleep/build/Intermediates/Sleep.build/Release/Sleep.build/Objects-normal/arm64/Sleep-primary.d",
+    "diagnostics" : "/Users/Mike/Documents/Projects/Github/Sleep/build/Intermediates/Sleep.build/Release/Sleep.build/Objects-normal/arm64/Sleep-primary.dia",
+    "emit-module-dependencies" : "/Users/Mike/Documents/Projects/Github/Sleep/build/Intermediates/Sleep.build/Release/Sleep.build/Objects-normal/arm64/Sleep-primary-emit-module.d",
+    "emit-module-diagnostics" : "/Users/Mike/Documents/Projects/Github/Sleep/build/Intermediates/Sleep.build/Release/Sleep.build/Objects-normal/arm64/Sleep-primary-emit-module.dia",
+    "pch" : "/Users/Mike/Documents/Projects/Github/Sleep/build/Intermediates/Sleep.build/Release/Sleep.build/Objects-normal/arm64/Sleep-primary-Bridging-header.pch",
+    "swift-dependencies" : "/Users/Mike/Documents/Projects/Github/Sleep/build/Intermediates/Sleep.build/Release/Sleep.build/Objects-normal/arm64/Sleep-primary.swiftdeps"
+  },
+  "/Users/Mike/Documents/Projects/Github/Sleep/Sleep/AppDelegate.swift" : {
+    "index-unit-output-path" : "/Sleep.build/Release/Sleep.build/Objects-normal/arm64/AppDelegate.o",
+    "llvm-bc" : "/Users/Mike/Documents/Projects/Github/Sleep/build/Intermediates/Sleep.build/Release/Sleep.build/Objects-normal/arm64/AppDelegate.bc",
+    "object" : "/Users/Mike/Documents/Projects/Github/Sleep/build/Intermediates/Sleep.build/Release/Sleep.build/Objects-normal/arm64/AppDelegate.o"
+  },
+  "/Users/Mike/Documents/Projects/Github/Sleep/Sleep/L10n.swift" : {
+    "index-unit-output-path" : "/Sleep.build/Release/Sleep.build/Objects-normal/arm64/L10n.o",
+    "llvm-bc" : "/Users/Mike/Documents/Projects/Github/Sleep/build/Intermediates/Sleep.build/Release/Sleep.build/Objects-normal/arm64/L10n.bc",
+    "object" : "/Users/Mike/Documents/Projects/Github/Sleep/build/Intermediates/Sleep.build/Release/Sleep.build/Objects-normal/arm64/L10n.o"
+  },
+  "/Users/Mike/Documents/Projects/Github/Sleep/Sleep/Shell.swift" : {
+    "index-unit-output-path" : "/Sleep.build/Release/Sleep.build/Objects-normal/arm64/Shell.o",
+    "llvm-bc" : "/Users/Mike/Documents/Projects/Github/Sleep/build/Intermediates/Sleep.build/Release/Sleep.build/Objects-normal/arm64/Shell.bc",
+    "object" : "/Users/Mike/Documents/Projects/Github/Sleep/build/Intermediates/Sleep.build/Release/Sleep.build/Objects-normal/arm64/Shell.o"
+  },
+  "/Users/Mike/Documents/Projects/Github/Sleep/Sleep/SleepIconFactory.swift" : {
+    "index-unit-output-path" : "/Sleep.build/Release/Sleep.build/Objects-normal/arm64/SleepIconFactory.o",
+    "llvm-bc" : "/Users/Mike/Documents/Projects/Github/Sleep/build/Intermediates/Sleep.build/Release/Sleep.build/Objects-normal/arm64/SleepIconFactory.bc",
+    "object" : "/Users/Mike/Documents/Projects/Github/Sleep/build/Intermediates/Sleep.build/Release/Sleep.build/Objects-normal/arm64/SleepIconFactory.o"
+  },
+  "/Users/Mike/Documents/Projects/Github/Sleep/Sleep/SleepModeApp.swift" : {
+    "index-unit-output-path" : "/Sleep.build/Release/Sleep.build/Objects-normal/arm64/SleepModeApp.o",
+    "llvm-bc" : "/Users/Mike/Documents/Projects/Github/Sleep/build/Intermediates/Sleep.build/Release/Sleep.build/Objects-normal/arm64/SleepModeApp.bc",
+    "object" : "/Users/Mike/Documents/Projects/Github/Sleep/build/Intermediates/Sleep.build/Release/Sleep.build/Objects-normal/arm64/SleepModeApp.o"
+  },
+  "/Users/Mike/Documents/Projects/Github/Sleep/Sleep/SleepModeController.swift" : {
+    "index-unit-output-path" : "/Sleep.build/Release/Sleep.build/Objects-normal/arm64/SleepModeController.o",
+    "llvm-bc" : "/Users/Mike/Documents/Projects/Github/Sleep/build/Intermediates/Sleep.build/Release/Sleep.build/Objects-normal/arm64/SleepModeController.bc",
+    "object" : "/Users/Mike/Documents/Projects/Github/Sleep/build/Intermediates/Sleep.build/Release/Sleep.build/Objects-normal/arm64/SleepModeController.o"
+  },
+  "/Users/Mike/Documents/Projects/Github/Sleep/build/Intermediates/Sleep.build/Release/Sleep.build/DerivedSources/GeneratedAssetSymbols.swift" : {
+    "index-unit-output-path" : "/Sleep.build/Release/Sleep.build/Objects-normal/arm64/GeneratedAssetSymbols.o",
+    "llvm-bc" : "/Users/Mike/Documents/Projects/Github/Sleep/build/Intermediates/Sleep.build/Release/Sleep.build/Objects-normal/arm64/GeneratedAssetSymbols.bc",
+    "object" : "/Users/Mike/Documents/Projects/Github/Sleep/build/Intermediates/Sleep.build/Release/Sleep.build/Objects-normal/arm64/GeneratedAssetSymbols.o"
+  }
+}

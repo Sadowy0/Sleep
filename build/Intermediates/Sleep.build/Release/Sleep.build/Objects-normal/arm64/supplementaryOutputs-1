@@ -1,0 +1,12 @@
+{
+  "/Users/Mike/Documents/Projects/Github/Sleep/Sleep/SleepModeApp.swift" : {
+    "abi-baseline-json" : "/Users/Mike/Documents/Projects/Github/Sleep/build/Intermediates/Sleep.build/Release/Sleep.build/Objects-normal/arm64/Sleep.abi.json",
+    "const-values" : "/Users/Mike/Documents/Projects/Github/Sleep/build/Intermediates/Sleep.build/Release/Sleep.build/Objects-normal/arm64/Sleep-primary.swiftconstvalues",
+    "dependencies" : "/Users/Mike/Documents/Projects/Github/Sleep/build/Intermediates/Sleep.build/Release/Sleep.build/Objects-normal/arm64/Sleep-primary.d",
+    "diagnostics" : "/Users/Mike/Documents/Projects/Github/Sleep/build/Intermediates/Sleep.build/Release/Sleep.build/Objects-normal/arm64/Sleep-primary.dia",
+    "objc-header" : "/Users/Mike/Documents/Projects/Github/Sleep/build/Intermediates/Sleep.build/Release/Sleep.build/Objects-normal/arm64/Sleep-Swift.h",
+    "swiftdoc" : "/Users/Mike/Documents/Projects/Github/Sleep/build/Intermediates/Sleep.build/Release/Sleep.build/Objects-normal/arm64/Sleep.swiftdoc",
+    "swiftmodule" : "/Users/Mike/Documents/Projects/Github/Sleep/build/Intermediates/Sleep.build/Release/Sleep.build/Objects-normal/arm64/Sleep.swiftmodule",
+    "swiftsourceinfo" : "/Users/Mike/Documents/Projects/Github/Sleep/build/Intermediates/Sleep.build/Release/Sleep.build/Objects-normal/arm64/Sleep.swiftsourceinfo"
+  }
+}

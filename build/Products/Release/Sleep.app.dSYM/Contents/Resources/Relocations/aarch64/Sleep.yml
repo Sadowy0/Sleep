@@ -1,0 +1,5 @@
+---
+triple:          'arm64-apple-darwin'
+binary-path:     '/Users/Mike/Documents/Projects/Github/Sleep/build/Products/Release/Sleep.app/Contents/MacOS/Sleep'
+relocations:     []
+...
