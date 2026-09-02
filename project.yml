@@ -1,0 +1,73 @@
+name: Sleep
+
+options:
+  deploymentTarget:
+    macOS: "15.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    MACOSX_DEPLOYMENT_TARGET: "15.0"
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    CLANG_ENABLE_MODULES: YES
+    CLANG_ENABLE_OBJC_ARC: YES
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    STRING_CATALOG_GENERATE_SYMBOLS: YES
+
+targets:
+  Sleep:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sleep
+        excludes:
+          - Resources
+      - path: Sleep/Resources/Assets.xcassets
+        buildPhase: resources
+      - path: Sleep/Resources/Localizable.xcstrings
+        buildPhase: resources
+    dependencies:
+      - sdk: AppKit.framework
+      - sdk: QuartzCore.framework
+      - sdk: Security.framework
+      - sdk: ServiceManagement.framework
+    settings:
+      base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CURRENT_PROJECT_VERSION: 28
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Sleep/Resources/Info.plist
+        MARKETING_VERSION: 2.7.0
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.sadowy0.sleep
+        PRODUCT_MODULE_NAME: Sleep
+        PRODUCT_NAME: Sleep
+        SWIFT_EMIT_LOC_STRINGS: YES
+        SWIFT_OBJC_BRIDGING_HEADER: Sleep/Platform/SystemSleep/PrivilegedPMSetAuthorization.h
+
+  SleepTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - SleepTests
+    dependencies:
+      - target: Sleep
+      - sdk: AppKit.framework
+    settings:
+      base:
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.sadowy0.sleep.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Sleep.app/Contents/MacOS/Sleep"
+
+schemes:
+  Sleep:
+    build:
+      targets:
+        Sleep: all
+        SleepTests: [test]
+    test:
+      targets:
+        - SleepTests

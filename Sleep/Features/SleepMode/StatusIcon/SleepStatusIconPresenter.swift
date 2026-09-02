@@ -1,0 +1,160 @@
+import Cocoa
+
+@MainActor
+protocol SleepStatusPresenting: AnyObject {
+    func display(
+        policy: SleepPolicy,
+        statusDescription: String,
+        animate: Bool
+    )
+
+    func displayPending(statusDescription: String)
+}
+
+@MainActor
+final class SleepStatusIconPresenter: SleepStatusPresenting {
+    private weak var button: NSStatusBarButton?
+    private let reduceMotionProvider: @MainActor () -> Bool
+    private let animationDriver: SleepStatusIconAnimationDriver
+    private var imageCache: [SleepPolicy: NSImage] = [:]
+    private var activationFrameCache: [NSImage]?
+    private var deactivationFrameCache: [NSImage]?
+    private var displayedPolicy: SleepPolicy?
+
+    init(
+        button: NSStatusBarButton?,
+        reduceMotionProvider: @escaping @MainActor () -> Bool = {
+            NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        },
+        animationDuration: TimeInterval = 0.48
+    ) {
+        self.button = button
+        self.reduceMotionProvider = reduceMotionProvider
+        animationDriver = SleepStatusIconAnimationDriver(
+            duration: animationDuration
+        )
+        button?.imageScaling = .scaleProportionallyDown
+        button?.imagePosition = .imageOnly
+        button?.setAccessibilityLabel("Sleep")
+    }
+
+    func display(
+        policy: SleepPolicy,
+        statusDescription: String,
+        animate: Bool
+    ) {
+        guard let button else { return }
+
+        button.title = ""
+        button.toolTip = statusDescription
+        button.setAccessibilityValue(statusDescription)
+
+        let previousPolicy = displayedPolicy
+        guard previousPolicy != policy else {
+            return
+        }
+
+        displayedPolicy = policy
+        animationDriver.stop()
+
+        guard let finalImage = image(for: policy) else {
+            button.image = nil
+            button.imagePosition = .noImage
+            return
+        }
+
+        button.imagePosition = .imageOnly
+        guard
+            animate,
+            let previousPolicy,
+            !reduceMotionProvider(),
+            let frames = transitionFrames(from: previousPolicy, to: policy),
+            !frames.isEmpty
+        else {
+            button.image = finalImage
+            return
+        }
+
+        let lastFrameIndex = frames.count - 1
+        animationDriver.start(
+            on: button,
+            progress: { [weak button] progress in
+                let index = min(
+                    Int((progress * Double(lastFrameIndex)).rounded(.down)),
+                    lastFrameIndex
+                )
+                button?.image = frames[index]
+            },
+            completion: { [weak button] in
+                button?.image = finalImage
+            }
+        )
+    }
+
+    /// Shows a neutral moon while the actual policy is still being read.
+    func displayPending(statusDescription: String) {
+        guard let button else { return }
+
+        animationDriver.stop()
+        displayedPolicy = nil
+        button.image = SleepModeIconFactory.pendingImage()
+        button.imagePosition = .imageOnly
+        button.title = ""
+        button.toolTip = statusDescription
+        button.setAccessibilityValue(statusDescription)
+    }
+
+    private func image(for policy: SleepPolicy) -> NSImage? {
+        if let image = imageCache[policy] {
+            return image
+        }
+
+        guard let image = SleepModeIconFactory.image(for: policy) else {
+            return nil
+        }
+        imageCache[policy] = image
+        return image
+    }
+
+    private func activationFrames() -> [NSImage]? {
+        if let activationFrameCache {
+            return activationFrameCache
+        }
+
+        let frames = SleepModeIconFactory.transitionFrames(
+            from: .preventSystemSleep,
+            to: .allowSystemSleep
+        )
+        guard !frames.isEmpty else { return nil }
+        activationFrameCache = frames
+        return frames
+    }
+
+    private func deactivationFrames() -> [NSImage]? {
+        if let deactivationFrameCache {
+            return deactivationFrameCache
+        }
+
+        let frames = SleepModeIconFactory.transitionFrames(
+            from: .allowSystemSleep,
+            to: .preventSystemSleep
+        )
+        guard !frames.isEmpty else { return nil }
+        deactivationFrameCache = frames
+        return frames
+    }
+
+    private func transitionFrames(
+        from previousPolicy: SleepPolicy,
+        to policy: SleepPolicy
+    ) -> [NSImage]? {
+        switch (previousPolicy, policy) {
+        case (.preventSystemSleep, .allowSystemSleep):
+            activationFrames()
+        case (.allowSystemSleep, .preventSystemSleep):
+            deactivationFrames()
+        default:
+            nil
+        }
+    }
+}

@@ -1,0 +1,216 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "sleep.error.message" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sleep could not verify or update the system sleep setting." } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Sleep nie mógł potwierdzić ani zmienić ustawienia uśpienia systemu." } }
+      }
+    },
+    "sleep.error.title" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Cannot change system sleep" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Nie można zmienić uśpienia systemu" } }
+      }
+    },
+    "sleep.menu.checking" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Checking system sleep…" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Sprawdzanie uśpienia systemu…" } }
+      }
+    },
+    "sleep.menu.quit" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Quit" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Quit" } }
+      }
+    },
+    "sleep.menu.retry" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Try again" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Spróbuj ponownie" } }
+      }
+    },
+    "sleep.menu.turnOff" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Turn off sleep" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Wyłącz uśpienie" } }
+      }
+    },
+    "sleep.menu.turnOn" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Turn on sleep" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Włącz uśpienie" } }
+      }
+    },
+    "sleep.tooltip.disabled" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "System sleep is off" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Uśpienie systemu jest wyłączone" } }
+      }
+    },
+    "sleep.tooltip.enabled" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "System sleep is on" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Uśpienie systemu jest włączone" } }
+      }
+    },
+    "sleep.settings.title" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Settings" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Ustawienia" } }
+      }
+    },
+    "sleep.settings.open" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open Settings" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Otwórz ustawienia" } }
+      }
+    },
+    "sleep.settings.schedule.title" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Schedule" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Harmonogram" } }
+      }
+    },
+    "sleep.settings.schedule.enable" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Enable daily schedule" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Włącz codzienny harmonogram" } }
+      }
+    },
+    "sleep.settings.schedule.turnOffAt" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Turn off sleep at" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Wyłącz uśpienie o" } }
+      }
+    },
+    "sleep.settings.schedule.turnOnAt" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Turn on sleep at" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Włącz uśpienie o" } }
+      }
+    },
+    "sleep.settings.schedule.description" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sleep stays off between these times while Sleep is running." } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Uśpienie pozostaje wyłączone między tymi godzinami, gdy Sleep jest uruchomiony." } }
+      }
+    },
+    "sleep.settings.schedule.save" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Save schedule" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Zapisz harmonogram" } }
+      }
+    },
+    "sleep.settings.schedule.invalidTimes" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The two times must be different." } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Godziny muszą być różne." } }
+      }
+    },
+    "sleep.settings.schedule.saved" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Schedule saved." } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Harmonogram zapisany." } }
+      }
+    },
+    "sleep.settings.schedule.disabled" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Schedule is off." } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Harmonogram jest wyłączony." } }
+      }
+    },
+    "sleep.settings.login.title" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Start at login" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Uruchamianie przy logowaniu" } }
+      }
+    },
+    "sleep.settings.login.description" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sleep starts automatically after you sign in." } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Sleep uruchamia się automatycznie po zalogowaniu." } }
+      }
+    },
+    "sleep.settings.login.enabled" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Start at login is on." } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Uruchamianie przy logowaniu jest włączone." } }
+      }
+    },
+    "sleep.settings.login.disabled" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Start at login is off." } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Uruchamianie przy logowaniu jest wyłączone." } }
+      }
+    },
+    "sleep.settings.login.needsApproval" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "macOS needs approval in Login Items." } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "macOS wymaga zatwierdzenia w Elementach logowania." } }
+      }
+    },
+    "sleep.settings.login.open" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open Login Items" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Otwórz elementy logowania" } }
+      }
+    },
+    "sleep.settings.login.errorTitle" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Cannot update start at login" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Nie można zmienić uruchamiania przy logowaniu" } }
+      }
+    },
+    "sleep.settings.login.errorMessage" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sleep could not update the Login Items setting." } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Sleep nie mógł zmienić ustawienia Elementów logowania." } }
+      }
+    },
+    "sleep.settings.permission.title" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Administrator permission" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Uprawnienie administratora" } }
+      }
+    },
+    "sleep.settings.permission.checking" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Checking permission…" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Sprawdzanie uprawnienia…" } }
+      }
+    },
+    "sleep.settings.permission.ready" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Ready — future changes do not require a password." } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Gotowe — kolejne zmiany nie wymagają hasła." } }
+      }
+    },
+    "sleep.settings.permission.needsRepair" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Needs repair — authorise once to make future changes password-free." } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Wymaga naprawy — potwierdź raz, aby kolejne zmiany nie wymagały hasła." } }
+      }
+    },
+    "sleep.settings.permission.repair" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Repair permission" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Napraw uprawnienie" } }
+      }
+    },
+    "sleep.settings.permission.errorTitle" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Cannot repair permission" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Nie można naprawić uprawnienia" } }
+      }
+    },
+    "sleep.settings.permission.errorMessage" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sleep could not repair administrator permission." } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Sleep nie mógł naprawić uprawnienia administratora." } }
+      }
+    }
+  },
+  "version" : "1.0"
+}

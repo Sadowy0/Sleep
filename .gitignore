@@ -1,0 +1,23 @@
+# Finder
+.DS_Store
+
+# Xcode user and build state
+DerivedData/
+/build/
+xcuserdata/
+*.xcuserstate
+*.xccheckout
+*.xcscmblueprint
+Sleep.xcodeproj/project.xcworkspace/
+
+# Swift Package Manager
+.build/
+Packages/
+
+# Locally produced application artifacts
+*.app
+*.dSYM
+*.xcarchive
+*.xcresult
+*.zip
+*.profraw

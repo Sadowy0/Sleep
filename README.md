@@ -1,56 +1,48 @@
 # Sleep
 
-<p align="left">
-    <img src="https://img.shields.io/badge/macOS-15.0+-000000.svg?style=flat&logo=apple&logoColor=white" alt="macOS 15.0+">
-    <img src="https://img.shields.io/badge/Swift-5.5+-F05138.svg?style=flat&logo=swift&logoColor=white" alt="Swift 5.5+">
-    <img src="https://img.shields.io/badge/License-MIT-blue.svg?style=flat" alt="MIT License">
-</p>
+Sleep is a local macOS menu-bar app for switching the persistent system sleep
+setting.
 
-**Sleep** is an incredibly lightweight, entirely native macOS menu bar application designed to quickly prevent or allow your Mac to sleep. Built with pure Swift and modern AppKit, it elegantly blends into the macOS ecosystem.
+- **Turn off sleep** sets `disablesleep 1`.
+- **Turn on sleep** sets `disablesleep 0`.
+- On the first requested change, macOS asks for an administrator password once.
+  It then saves a per-account rule limited to exactly those two `pmset` commands,
+  so later launches and local builds do not ask again.
+- The gear beside **Quit** opens Settings, with a daily schedule, Start at
+  Login, and a visible administrator-permission status with an explicit repair
+  action. A schedule runs only while Sleep is running; enabling Start at Login
+  keeps it available after sign-in.
+- No Developer ID certificate, helper, service, XPC connection, or background
+  daemon is required.
 
-<br>
+## Structure
 
-## ✨ Features
+- **Sleep/App** owns the AppKit lifecycle and composes the feature with the
+  system-policy implementation.
+- **Sleep/Domain** contains the two policy values, error vocabulary, and
+  UI-independent controller protocol and daily-schedule model.
+- **Sleep/Features/Settings** owns the native settings-window shell, isolated
+  schedule, Login Item, and permission sections, their protocol boundaries,
+  shared layout/error presentation, and schedule coordination.
+- **Sleep/Features/SleepMode/Menu** owns the menu state, actions, and strings.
+- **Sleep/Features/SleepMode/StatusIcon** separates icon timing, timeline,
+  rendering, SF Symbol component extraction, and status-button presentation.
+- **Sleep/Platform/LoginItem** contains the sole Start-at-Login wrapper.
+- **Sleep/Platform/Settings** persists the non-sensitive daily schedule.
+- **Sleep/Platform/SystemSleep** contains the fixed pmset command boundary,
+  parser, serialized verification transaction, permission-status check, and the
+  sole privileged wrapper.
+- **SleepTests** mirrors the feature and platform folders, with one test file
+  per production responsibility.
 
-- **Native Apple Aesthetic**: Designed with pixel-perfect native SF Symbols and modern macOS geometry. It dynamically adapts to light, dark, and tinted system UI modes seamlessly.
-- **One-Time Authorization**: Utilizes a secure, intelligent mechanism to bypass continuous password prompts. Upon the first launch, it inserts a managed `sudoers` rule for `pmset`. Subsequent toggles are instant and silent.
-- **Zero Overhead**: Built strictly with native AppKit. No heavy background daemons, no Electron, and no unnecessary tracking. It simply toggles your system's built-in power management flags.
-- **Global Localization**: Supports 13 major languages out-of-the-box, ensuring users worldwide see their native OS terminology.
+Dependencies flow from App to Features and Platform; both layers use Domain.
+The feature never depends on the concrete system-policy code.
 
-## 🛠 How it Works
+Install the local app with:
 
-Unlike traditional keep-awake apps that create dummy caffeinate processes or run continuous loops, **Sleep** interacts directly with macOS's core power management utility: `pmset`.
+~~~sh
+/bin/sh scripts/install_local.sh
+~~~
 
-When you toggle the app, it runs:
-```bash
-sudo pmset -a disablesleep 1
-```
-or 
-```bash
-sudo pmset -a disablesleep 0
-```
-
-To prevent the macOS terminal from asking for your administrator password every time you click the menu bar icon, the application requests administrative privileges **exactly once** via an official OS prompt to create a specific configuration in `/private/etc/sudoers.d/sleepmode-pmset`. This allows your user account to execute *only* the `disablesleep` commands securely, without a password.
-
-## 🚀 Installation & Building
-
-1. Clone this repository:
-   ```bash
-   git clone https://github.com/sadowy0/Sleep.git
-   ```
-2. Open the project in Xcode:
-   ```bash
-   open Sleep.xcodeproj
-   ```
-3. Build and Run the project (`Cmd + R`), or use the provided script to build a Release version:
-   ```bash
-   ./scripts/build_and_run.sh
-   ```
-
-## 🌍 Supported Languages
-
-The application is fully localized in: English, Polish, Spanish, French, German, Italian, Portuguese, Russian, Chinese, Japanese, Korean, Arabic, and Hindi. Translations use accurate, native system terminology (e.g. *Ruhezustand*, *Reposo*, *Veille*).
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+The menu bar uses an icon-only fallback, then switches to its verified icon
+after reading the setting.
