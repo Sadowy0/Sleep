@@ -32,20 +32,22 @@ final class SleepMenuFooterView: NSView {
         let settingsImage = NSImage(
             systemSymbolName: "gearshape",
             accessibilityDescription: SleepSettingsStrings.open
-        )
+        )?.withSymbolConfiguration(.init(pointSize: 13, weight: .semibold))
         settingsButton.image = settingsImage
         settingsButton.imagePosition = .imageOnly
         settingsButton.imageScaling = .scaleProportionallyDown
-        settingsButton.bezelStyle = .texturedRounded
+        settingsButton.bezelStyle = .toolbar
         settingsButton.controlSize = .small
+        settingsButton.contentTintColor = .labelColor
         settingsButton.toolTip = SleepSettingsStrings.open
         settingsButton.setAccessibilityLabel(SleepSettingsStrings.open)
         settingsButton.target = self
         settingsButton.action = #selector(openSettings)
 
         quitButton.title = SleepModeStrings.quit
-        quitButton.bezelStyle = .texturedRounded
+        quitButton.bezelStyle = .toolbar
         quitButton.controlSize = .small
+        quitButton.contentTintColor = .labelColor
         quitButton.setAccessibilityLabel(SleepModeStrings.quit)
         quitButton.target = self
         quitButton.action = #selector(quitApplication)
