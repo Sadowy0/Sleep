@@ -46,8 +46,10 @@ final class SleepMenuControllerTests: XCTestCase {
 
         XCTAssertEqual(settingsOpenRequests, 1)
         XCTAssertLessThan(footer.settingsButton.frame.midX, footer.quitButton.frame.midX)
-        XCTAssertEqual(footer.settingsButton.bezelStyle, .toolbar)
-        XCTAssertEqual(footer.quitButton.bezelStyle, .toolbar)
+        XCTAssertEqual(footer.settingsButton.bezelStyle, .regularSquare)
+        XCTAssertEqual(footer.quitButton.bezelStyle, .regularSquare)
+        XCTAssertFalse(footer.settingsButton.isBordered)
+        XCTAssertFalse(footer.quitButton.isBordered)
         XCTAssertEqual(footer.quitButton.title, "Quit")
         withExtendedLifetime(controller) {}
     }
