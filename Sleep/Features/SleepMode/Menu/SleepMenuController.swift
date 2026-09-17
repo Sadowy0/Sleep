@@ -11,6 +11,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
 
     private enum MenuPresentation: Equatable {
         case main
+        case settings
         case quit
     }
 
@@ -19,7 +20,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
     private let iconPresenter: any SleepStatusPresenting
     private let failureAlertPresenter: @MainActor (String, String) -> Void
     private let showSettings: @MainActor () -> Void
-    private let settingsMenu: NSMenu?
+    private let populateSettingsMenu: (@MainActor (NSMenu) -> Void)?
     private let menu = NSMenu()
     private let primaryItem = NSMenuItem()
     private let settingsItem = NSMenuItem()
@@ -32,12 +33,13 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
     private var renderedMenuPresentation: MenuPresentation?
     private var pendingMainMenuOpen = false
     private var pendingRightClickMenuOpen = false
+    private var pendingSettingsMenuOpen = false
     private var menuIsOpen = false
 
     init(
         statusItem: NSStatusItem,
         sleepController: any SleepPolicyControlling,
-        settingsMenu: NSMenu? = nil,
+        populateSettingsMenu: (@MainActor (NSMenu) -> Void)? = nil,
         iconPresenter: (any SleepStatusPresenting)? = nil,
         showSettings: @escaping @MainActor () -> Void = {},
         failureAlertPresenter: @escaping @MainActor (String, String) -> Void =
@@ -45,7 +47,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
     ) {
         self.statusItem = statusItem
         self.sleepController = sleepController
-        self.settingsMenu = settingsMenu
+        self.populateSettingsMenu = populateSettingsMenu
         self.iconPresenter = iconPresenter ?? SleepStatusIconPresenter(button: statusItem.button)
         self.showSettings = showSettings
         self.failureAlertPresenter = failureAlertPresenter
@@ -79,10 +81,14 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
     func menuWillOpen(_ menu: NSMenu) {
         guard menu === self.menu else { return }
         pendingRightClickMenuOpen = false
+        pendingSettingsMenuOpen = false
         menuIsOpen = true
         statusItem.button?.highlight(true)
         if menuPresentation == .quit {
             rebuildMenu(for: .quit)
+            return
+        } else if menuPresentation == .settings {
+            rebuildMenu(for: .settings)
             return
         }
         rebuildMenu(for: .main)
@@ -92,7 +98,9 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
     func menuDidClose(_ menu: NSMenu) {
         guard menu === self.menu else { return }
         let reopenPresentation: MenuPresentation?
-        if pendingMainMenuOpen {
+        if pendingSettingsMenuOpen {
+            reopenPresentation = .settings
+        } else if pendingMainMenuOpen {
             reopenPresentation = .main
         } else if pendingRightClickMenuOpen {
             reopenPresentation = .quit
@@ -103,6 +111,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
         }
         pendingMainMenuOpen = false
         pendingRightClickMenuOpen = false
+        pendingSettingsMenuOpen = false
         menuIsOpen = false
         statusItem.button?.highlight(false)
         if let reopenPresentation {
@@ -119,7 +128,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
 
     private var effectivePolicy: SleepPolicy {
         switch state {
-        case .policy(let policy):
+            case .policy(let policy):
             policy
         case .changing(let policy):
             policy
@@ -151,6 +160,12 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
             menu.addItem(quitItem)
             renderedMenuPresentation = .quit
 
+        case .settings:
+            guard renderedMenuPresentation != .settings else { return }
+            menu.removeAllItems()
+            populateSettingsMenu?(menu)
+            renderedMenuPresentation = .settings
+
         case .main:
             guard renderedMenuPresentation != .main else { return }
             menu.removeAllItems()
@@ -161,9 +176,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
             settingsItem.title = SleepModeStrings.settings
             settingsItem.target = self
             settingsItem.action = #selector(showSettingsView)
-            if let settingsMenu {
-                settingsItem.submenu = settingsMenu
-            }
+            settingsItem.submenu = nil
             menu.addItem(settingsItem)
             renderedMenuPresentation = .main
             render()
@@ -247,6 +260,13 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
 
     @objc private func showSettingsView() {
         showSettings()
+        pendingSettingsMenuOpen = true
+        menuPresentation = .settings
+        rebuildMenu(for: .settings)
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.statusItem.button?.performClick(nil)
+        }
     }
 
     var contextMenuItems: [NSMenuItem] {

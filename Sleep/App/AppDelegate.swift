@@ -38,7 +38,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuController = SleepMenuController(
             statusItem: item,
             sleepController: sleepPolicyController,
-            settingsMenu: settingsWindowController?.settingsMenu,
+            populateSettingsMenu: { [weak self] menu in
+                self?.settingsWindowController?.populateMenu(menu)
+            },
             showSettings: { [weak self] in
                 self?.settingsWindowController?.reload()
             }

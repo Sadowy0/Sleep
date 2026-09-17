@@ -3,13 +3,39 @@ import Cocoa
 // MARK: - Native Settings Menu Controller
 
 @MainActor
-final class SleepSettingsWindowController: NSObject, NSMenuDelegate {
-    let settingsMenu = NSMenu(title: SleepSettingsStrings.title)
-
+final class SleepSettingsWindowController: NSObject {
     private let scheduleSection: SleepScheduleSettingsSection
     private let loginItemSection: SleepLoginItemSettingsSection
     private let permissionSection: SleepPermissionSettingsSection
     private let errorPresenter = SleepSettingsErrorPresenter()
+
+    private lazy var scheduleWrapper: NSView = wrapSection(scheduleSection, width: 280)
+    private lazy var loginWrapper: NSView = wrapSection(loginItemSection, width: 280)
+    private lazy var permissionWrapper: NSView = wrapSection(permissionSection, width: 280)
+
+    private lazy var scheduleItem: NSMenuItem = {
+        let item = NSMenuItem()
+        item.view = scheduleWrapper
+        item.isEnabled = true
+        return item
+    }()
+
+    private lazy var loginItem: NSMenuItem = {
+        let item = NSMenuItem()
+        item.view = loginWrapper
+        item.isEnabled = true
+        return item
+    }()
+
+    private lazy var permissionItem: NSMenuItem = {
+        let item = NSMenuItem()
+        item.view = permissionWrapper
+        item.isEnabled = true
+        return item
+    }()
+
+    private let separatorItem = NSMenuItem.separator()
+    private let permissionSeparatorItem = NSMenuItem.separator()
 
     init(
         scheduleManager: any SleepScheduleManaging,
@@ -27,10 +53,6 @@ final class SleepSettingsWindowController: NSObject, NSMenuDelegate {
         )
 
         super.init()
-        settingsMenu.delegate = self
-        settingsMenu.autoenablesItems = false
-        buildMenu()
-        setupCallbacks()
     }
 
     // MARK: - Public
@@ -41,55 +63,25 @@ final class SleepSettingsWindowController: NSObject, NSMenuDelegate {
         permissionSection.reload()
     }
 
+    /// Populates the status item's menu with the settings items.
+    func populateMenu(_ targetMenu: NSMenu) {
+        reload()
+        targetMenu.removeAllItems()
+        targetMenu.addItem(scheduleItem)
+        targetMenu.addItem(separatorItem)
+        targetMenu.addItem(loginItem)
+        if !permissionSection.isHidden {
+            targetMenu.addItem(permissionSeparatorItem)
+            targetMenu.addItem(permissionItem)
+        }
+    }
+
     /// Kept for API compatibility
     func showSettings(anchoredTo button: NSButton) {
         reload()
     }
 
-    // MARK: - NSMenuDelegate
-
-    func menuWillOpen(_ menu: NSMenu) {
-        reload()
-    }
-
-    // MARK: - Menu Construction
-
-    private func buildMenu() {
-        settingsMenu.removeAllItems()
-
-        // 1. Daily Schedule Section
-        let scheduleItem = NSMenuItem()
-        scheduleItem.view = wrapSection(scheduleSection, width: 280)
-        scheduleItem.isEnabled = true
-        settingsMenu.addItem(scheduleItem)
-
-        // 2. Separator
-        settingsMenu.addItem(.separator())
-
-        // 3. Start at Login Section
-        let loginItem = NSMenuItem()
-        loginItem.view = wrapSection(loginItemSection, width: 280)
-        loginItem.isEnabled = true
-        settingsMenu.addItem(loginItem)
-
-        // 4. Permission Section (if needed)
-        if !permissionSection.isHidden {
-            settingsMenu.addItem(.separator())
-            let permItem = NSMenuItem()
-            permItem.view = wrapSection(permissionSection, width: 280)
-            permItem.isEnabled = true
-            settingsMenu.addItem(permItem)
-        }
-    }
-
-    private func setupCallbacks() {
-        permissionSection.onStatusChange = { [weak self] status in
-            guard let self else { return }
-            let isReady = (status == .ready)
-            self.permissionSection.isHidden = isReady
-            self.buildMenu()
-        }
-    }
+    // MARK: - Layout Helper
 
     private func wrapSection(_ section: NSView, width: CGFloat) -> NSView {
         let wrapper = NSView()
