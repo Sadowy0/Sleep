@@ -39,7 +39,7 @@ final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate 
         nil
     }
 
-    /// Opens the settings window positioned near the menu-bar status-item button.
+    /// Opens the settings window positioned directly where the menu opened under the status item.
     func showSettings(anchoredTo button: NSButton) {
         scheduleSection.reload()
         loginItemSection.reload()
@@ -55,10 +55,14 @@ final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate 
             let buttonScreenFrame = buttonWindow.convertToScreen(button.frame)
             let screen = buttonWindow.screen ?? NSScreen.main
             let screenFrame = screen?.visibleFrame ?? buttonScreenFrame
-            let rawX = buttonScreenFrame.maxX - width
-            let x = max(screenFrame.minX, rawX)
-            let y = buttonScreenFrame.minY - 6
+
+            // Align window with the left of the status icon, matching NSMenu position
+            let preferredX = buttonScreenFrame.minX
+            let x = min(max(screenFrame.minX + 8, preferredX), screenFrame.maxX - width - 8)
+            let y = buttonScreenFrame.minY - 4
+
             window.setFrameTopLeftPoint(NSPoint(x: x, y: y))
+            window.invalidateShadow()
         }
 
         showWindow(nil)
@@ -93,19 +97,22 @@ final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate 
     private func buildWindowContents() {
         guard let window else { return }
 
+        // Liquid glass background: translucent frosted glass with specular border
         let glass = NSVisualEffectView()
-        glass.material = .popover
+        glass.material = .hudWindow
         glass.blendingMode = .behindWindow
         glass.state = .active
         glass.wantsLayer = true
-        glass.layer?.cornerRadius = 12
+        glass.layer?.cornerRadius = 14
         glass.layer?.masksToBounds = true
+        glass.layer?.borderWidth = 1.0
+        glass.layer?.borderColor = NSColor.white.withAlphaComponent(0.16).cgColor
         window.contentView = glass
 
         let contentStack = NSStackView()
         contentStack.orientation = .vertical
         contentStack.alignment = .leading
-        contentStack.spacing = 16
+        contentStack.spacing = 14
         contentStack.translatesAutoresizingMaskIntoConstraints = false
         glass.addSubview(contentStack)
 
@@ -128,8 +135,8 @@ final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate 
         permissionSection.isHidden = true
         permissionSeparator.isHidden = true
 
-        let hPad: CGFloat = 18
-        let vPad: CGFloat = 18
+        let hPad: CGFloat = 16
+        let vPad: CGFloat = 16
         NSLayoutConstraint.activate([
             contentStack.leadingAnchor.constraint(equalTo: glass.leadingAnchor, constant: hPad),
             contentStack.trailingAnchor.constraint(equalTo: glass.trailingAnchor, constant: -hPad),
@@ -139,6 +146,7 @@ final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate 
 
         glass.layoutSubtreeIfNeeded()
         window.setContentSize(glass.fittingSize)
+        window.invalidateShadow()
     }
 
     private func setupCallbacks() {
@@ -166,5 +174,6 @@ final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate 
         frame.size.height = targetSize.height
         frame.size.width = max(targetSize.width, 280)
         window.setFrame(frame, display: true, animate: animated)
+        window.invalidateShadow()
     }
 }

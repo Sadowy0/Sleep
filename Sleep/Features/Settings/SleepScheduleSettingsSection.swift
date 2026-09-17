@@ -182,7 +182,7 @@ final class HourTimelineView: NSView {
             return
         }
         let endHour = (hour + 1) % 24
-        let status = activeHours.contains(hour) ? "Sleep on" : "Sleep off (awake)"
+        let status = activeHours.contains(hour) ? "Sleep on" : "Sleep off"
         toolTip = String(format: "%02d:00 – %02d:00 (%@)", hour, endHour, status)
     }
 }
