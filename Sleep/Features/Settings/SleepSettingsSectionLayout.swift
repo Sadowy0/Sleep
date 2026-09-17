@@ -48,7 +48,10 @@ enum SleepSettingsSectionLayout {
 
     static func separator() -> NSBox {
         let separator = NSBox()
-        separator.boxType = .separator
+        separator.boxType = .custom
+        separator.borderWidth = 0
+        separator.fillColor = NSColor(white: 1.0, alpha: 0.12)
+        separator.heightAnchor.constraint(equalToConstant: 0.5).isActive = true
         return separator
     }
 }

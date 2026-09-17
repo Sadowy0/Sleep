@@ -1,6 +1,61 @@
 import Cocoa
 
 @MainActor
+final class LiquidGlassPanel: NSPanel {
+    override var canBecomeKey: Bool {
+        true
+    }
+
+    override var canBecomeMain: Bool {
+        true
+    }
+}
+
+@MainActor
+final class LiquidGlassView: NSVisualEffectView {
+    private let sheenLayer = CAGradientLayer()
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setupGlass()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    private func setupGlass() {
+        material = .hudWindow
+        blendingMode = .behindWindow
+        state = .active
+        wantsLayer = true
+
+        guard let layer else { return }
+        layer.cornerRadius = 16
+        layer.masksToBounds = true
+        layer.borderWidth = 1.0
+        layer.borderColor = NSColor(white: 1.0, alpha: 0.22).cgColor
+
+        sheenLayer.colors = [
+            NSColor(white: 1.0, alpha: 0.09).cgColor,
+            NSColor(white: 1.0, alpha: 0.02).cgColor,
+            NSColor.clear.cgColor
+        ]
+        sheenLayer.locations = [0.0, 0.35, 1.0]
+        sheenLayer.startPoint = CGPoint(x: 0.5, y: 1.0)
+        sheenLayer.endPoint = CGPoint(x: 0.5, y: 0.0)
+        sheenLayer.cornerRadius = 16
+        layer.insertSublayer(sheenLayer, at: 0)
+    }
+
+    override func layout() {
+        super.layout()
+        sheenLayer.frame = bounds
+    }
+}
+
+@MainActor
 final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate {
     private let scheduleSection: SleepScheduleSettingsSection
     private let loginItemSection: SleepLoginItemSettingsSection
@@ -79,15 +134,13 @@ final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate 
     // MARK: - Private
 
     private static func makeWindow() -> NSWindow {
-        let window = NSWindow(
+        let window = LiquidGlassPanel(
             contentRect: NSRect(x: 0, y: 0, width: 280, height: 180),
-            styleMask: [.titled, .fullSizeContentView],
+            styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
         window.isReleasedWhenClosed = false
-        window.titleVisibility = .hidden
-        window.titlebarAppearsTransparent = true
         window.backgroundColor = .clear
         window.isOpaque = false
         window.hasShadow = true
@@ -99,16 +152,7 @@ final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate 
     private func buildWindowContents() {
         guard let window else { return }
 
-        // Liquid glass background: translucent frosted glass with specular border
-        let glass = NSVisualEffectView()
-        glass.material = .hudWindow
-        glass.blendingMode = .behindWindow
-        glass.state = .active
-        glass.wantsLayer = true
-        glass.layer?.cornerRadius = 14
-        glass.layer?.masksToBounds = true
-        glass.layer?.borderWidth = 1.0
-        glass.layer?.borderColor = NSColor.white.withAlphaComponent(0.16).cgColor
+        let glass = LiquidGlassView()
         window.contentView = glass
 
         let contentStack = NSStackView()
