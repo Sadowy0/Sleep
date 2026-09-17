@@ -37,10 +37,25 @@ final class SleepSettingsWindowController: NSWindowController {
         nil
     }
 
-    func showSettings() {
+    /// Opens the settings window positioned near the menu-bar status-item button.
+    func showSettings(anchoredTo button: NSButton) {
         scheduleSection.reload()
         loginItemSection.reload()
         permissionSection.reload()
+
+        if let window, let buttonWindow = button.window {
+            // Convert button frame to screen coordinates
+            let buttonScreenFrame = buttonWindow.convertToScreen(button.frame)
+            // Fit window on screen: right-align with button, just below the menu bar
+            let screen = buttonWindow.screen ?? NSScreen.main
+            let screenFrame = screen?.visibleFrame ?? buttonScreenFrame
+            let windowWidth = window.frame.width
+            let rawX = buttonScreenFrame.maxX - windowWidth
+            let x = max(screenFrame.minX, rawX)
+            let y = buttonScreenFrame.minY - 6
+            window.setFrameTopLeftPoint(NSPoint(x: x, y: y))
+        }
+
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -54,7 +69,6 @@ final class SleepSettingsWindowController: NSWindowController {
             defer: false
         )
         window.isReleasedWhenClosed = false
-        window.center()
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         return window

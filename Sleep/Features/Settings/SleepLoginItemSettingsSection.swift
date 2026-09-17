@@ -22,10 +22,7 @@ final class SleepLoginItemSettingsSection: NSStackView {
             self,
             title: SleepSettingsStrings.loginTitle,
             views: [
-                SleepSettingsSectionLayout.makeToggleRow(
-                    toggle: loginToggle,
-                    title: SleepSettingsStrings.loginDescription
-                ),
+                loginToggle,
                 approvalLabel,
                 openLoginItemsButton
             ]

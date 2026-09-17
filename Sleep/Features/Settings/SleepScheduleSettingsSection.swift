@@ -10,6 +10,7 @@ final class SleepScheduleSettingsSection: NSStackView {
     private let turnOnSleepPicker = NSDatePicker()
     private let errorLabel = SleepSettingsSectionLayout.makeSecondaryLabel()
 
+    private var timesSeparator: NSBox!
     private var turnOffRow: NSStackView!
     private var turnOnRow: NSStackView!
 
@@ -23,6 +24,7 @@ final class SleepScheduleSettingsSection: NSStackView {
         super.init(frame: .zero)
         configureControls()
 
+        timesSeparator = SleepSettingsSectionLayout.separator()
         turnOffRow = SleepSettingsSectionLayout.makeTimeRow(
             title: SleepSettingsStrings.turnOffSleepAt,
             picker: turnOffSleepPicker
@@ -43,6 +45,7 @@ final class SleepScheduleSettingsSection: NSStackView {
                     toggle: scheduleToggle,
                     title: SleepSettingsStrings.enableSchedule
                 ),
+                timesSeparator,
                 turnOffRow,
                 turnOnRow,
                 errorLabel
@@ -79,8 +82,12 @@ final class SleepScheduleSettingsSection: NSStackView {
 
     private func updateVisibility() {
         let scheduleEnabled = scheduleToggle.state == .on
+        timesSeparator.isHidden = !scheduleEnabled
         turnOffRow.isHidden = !scheduleEnabled
         turnOnRow.isHidden = !scheduleEnabled
+        if !scheduleEnabled {
+            errorLabel.isHidden = true
+        }
     }
 
     @objc private func scheduleFieldsChanged() {
@@ -90,7 +97,7 @@ final class SleepScheduleSettingsSection: NSStackView {
 
     private func saveIfValid() {
         let timesMatch = selectedTurnOffSleepMinute == selectedTurnOnSleepMinute
-        if timesMatch {
+        if timesMatch && scheduleToggle.state == .on {
             errorLabel.stringValue = SleepSettingsStrings.scheduleTimesMustDiffer
             errorLabel.isHidden = false
             return

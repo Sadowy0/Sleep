@@ -39,7 +39,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             statusItem: item,
             sleepController: sleepPolicyController,
             showSettings: { [weak self] in
-                self?.settingsWindowController?.showSettings()
+                guard let button = self?.statusItem?.button else { return }
+                self?.settingsWindowController?.showSettings(anchoredTo: button)
             }
         )
         if !Self.isRunningUnitTests {

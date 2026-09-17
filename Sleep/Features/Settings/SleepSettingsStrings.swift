@@ -101,16 +101,13 @@ enum SleepSettingsStrings {
     }
 
     static var permissionReady: String {
-        String(
-            localized: "sleep.settings.permission.ready",
-            defaultValue: "Ready — future changes do not require a password."
-        )
+        String(localized: "sleep.settings.permission.ready", defaultValue: "Ready")
     }
 
     static var permissionNeedsRepair: String {
         String(
             localized: "sleep.settings.permission.needsRepair",
-            defaultValue: "Needs repair — authorise once to make future changes password-free."
+            defaultValue: "Needs repair — tap Repair to grant access once."
         )
     }
 
