@@ -17,8 +17,8 @@ enum SleepModeStrings {
         String(localized: "sleep.menu.retry", defaultValue: "Try again")
     }
 
-    static var quit: String {
-        String(localized: "sleep.menu.quit", defaultValue: "Quit")
+    static var settings: String {
+        String(localized: "sleep.menu.settings", defaultValue: "Sleep Settings…")
     }
 
     static var tooltipSleepOn: String {

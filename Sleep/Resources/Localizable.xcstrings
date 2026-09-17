@@ -19,10 +19,10 @@
         "pl" : { "stringUnit" : { "state" : "translated", "value" : "Sprawdzanie uśpienia systemu…" } }
       }
     },
-    "sleep.menu.quit" : {
+    "sleep.menu.settings" : {
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Quit" } },
-        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Quit" } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sleep Settings…" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Sleep Settings…" } }
       }
     },
     "sleep.menu.retry" : {

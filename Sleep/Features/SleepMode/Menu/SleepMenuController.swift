@@ -16,6 +16,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
     private let showSettings: @MainActor () -> Void
     private let menu = NSMenu()
     private let primaryItem = NSMenuItem()
+    private let settingsItem = NSMenuItem()
     private var state: State = .loading
     private var lastVerifiedPolicy: SleepPolicy?
     private var requestGeneration = 0
@@ -63,16 +64,11 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
         menu.addItem(primaryItem)
         menu.addItem(.separator())
 
-        let footerItem = NSMenuItem()
-        footerItem.view = SleepMenuFooterView(
-            onSettings: { [weak self] in
-                self?.openSettings()
-            },
-            onQuit: { [weak self] in
-                self?.quitApplication()
-            }
-        )
-        menu.addItem(footerItem)
+        settingsItem.title = SleepModeStrings.settings
+        settingsItem.target = self
+        settingsItem.action = #selector(showSettingsView)
+        menu.addItem(settingsItem)
+
         statusItem.menu = menu
     }
 
@@ -80,20 +76,16 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
         performPrimaryAction()
     }
 
-    @objc private func quitApplication() {
-        NSApp.terminate(nil)
-    }
-
-    private func openSettings() {
-        menu.cancelTracking()
+    @objc private func showSettingsView() {
         showSettings()
     }
 
     private func render(animatePolicyTransition: Bool = false) {
+
         switch state {
         case .policy(let policy):
             primaryItem.title = title(for: policy)
-            primaryItem.state = policy.isSystemSleepEnabled ? .on : .off
+            primaryItem.state = .off
             primaryItem.isEnabled = true
             displayVerifiedPolicy(policy, animate: animatePolicyTransition)
         case .loading, .changing:

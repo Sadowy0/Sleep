@@ -19,13 +19,12 @@ final class SleepMenuControllerTests: XCTestCase {
         )
 
         XCTAssertEqual(statusItem.menu?.items.first?.title, SleepModeStrings.turnOffSleep)
-        XCTAssertEqual(statusItem.menu?.items.first?.state, .on)
-        XCTAssertEqual(menuFooter(for: statusItem)?.quitButton.title, "Quit")
+        XCTAssertEqual(statusItem.menu?.items.first?.state, .off)
         XCTAssertEqual(presenter.lastDisplay?.policy, .allowSystemSleep)
         XCTAssertFalse(presenter.lastDisplay?.animate ?? true)
     }
 
-    func testFooterPlacesTheSettingsGearToTheLeftOfQuitAndOpensSettings() {
+    func testMenuShowsSettingsUnderSeparatorAndOpensSettings() {
         let statusItem = makeStatusItem()
         defer { NSStatusBar.system.removeStatusItem(statusItem) }
 
@@ -38,21 +37,23 @@ final class SleepMenuControllerTests: XCTestCase {
             failureAlertPresenter: { _, _ in }
         )
 
-        guard let footer = menuFooter(for: statusItem) else {
-            return XCTFail("Expected a custom settings and quit footer")
+        guard let menu = statusItem.menu else {
+            return XCTFail("Expected menu to be installed")
         }
-        footer.layoutSubtreeIfNeeded()
-        footer.settingsButton.performClick(nil)
+        XCTAssertEqual(menu.items.count, 3)
+        XCTAssertEqual(menu.items[0].title, SleepModeStrings.turnOffSleep)
+        XCTAssertEqual(menu.items[0].state, .off)
+        XCTAssertTrue(menu.items[1].isSeparatorItem)
+        XCTAssertEqual(menu.items[2].title, SleepModeStrings.settings)
+        XCTAssertEqual(menu.items[2].state, .off)
+        XCTAssertFalse(menu.items.contains { $0.title == "Quit" })
 
+        guard let target = menu.items[2].target as? NSObject,
+              let action = menu.items[2].action else {
+            return XCTFail("Expected settings item to have target and action")
+        }
+        target.perform(action, with: menu.items[2])
         XCTAssertEqual(settingsOpenRequests, 1)
-        XCTAssertLessThan(footer.settingsButton.frame.midX, footer.quitButton.frame.midX)
-        XCTAssertEqual(footer.settingsButton.bezelStyle, .regularSquare)
-        XCTAssertEqual(footer.quitButton.bezelStyle, .regularSquare)
-        XCTAssertFalse(footer.settingsButton.isBordered)
-        XCTAssertFalse(footer.quitButton.isBordered)
-        XCTAssertTrue(footer.settingsButton.superview === footer)
-        XCTAssertTrue(footer.quitButton.superview === footer)
-        XCTAssertEqual(footer.quitButton.title, "Quit")
         withExtendedLifetime(controller) {}
     }
 
@@ -152,10 +153,6 @@ final class SleepMenuControllerTests: XCTestCase {
 
     private func makeStatusItem() -> NSStatusItem {
         NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    }
-
-    private func menuFooter(for statusItem: NSStatusItem) -> SleepMenuFooterView? {
-        statusItem.menu?.items.last?.view as? SleepMenuFooterView
     }
 }
 

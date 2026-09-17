@@ -60,7 +60,6 @@ for required_file in \
     Sleep/Features/Settings/SleepSettingsStrings.swift \
     Sleep/Features/Settings/SleepSettingsWindowController.swift \
     Sleep/Features/SleepMode/Menu/SleepMenuController.swift \
-    Sleep/Features/SleepMode/Menu/SleepMenuFooterView.swift \
     Sleep/Features/SleepMode/Menu/SleepModeStrings.swift \
     Sleep/Features/SleepMode/StatusIcon/SleepModeIconFactory.swift \
     Sleep/Features/SleepMode/StatusIcon/SleepModeIconGlyphExtractor.swift \
@@ -154,7 +153,6 @@ Sleep/Features/Settings/SleepSettingsSectionLayout.swift
 Sleep/Features/Settings/SleepSettingsStrings.swift
 Sleep/Features/Settings/SleepSettingsWindowController.swift
 Sleep/Features/SleepMode/Menu/SleepMenuController.swift
-Sleep/Features/SleepMode/Menu/SleepMenuFooterView.swift
 Sleep/Features/SleepMode/Menu/SleepModeStrings.swift
 Sleep/Features/SleepMode/StatusIcon/SleepModeIconFactory.swift
 Sleep/Features/SleepMode/StatusIcon/SleepModeIconGlyphExtractor.swift

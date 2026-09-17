@@ -14,7 +14,6 @@
 		27EC4638F631A2D696082585 /* SleepSettingsWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF8FFE789F61F15B6C02BB5F /* SleepSettingsWindowController.swift */; };
 		380E206856FB2A549FC7EEDE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = C44CBA4410A79C13F1A62948 /* AppDelegate.swift */; };
 		3A9736A0F415C763024A9886 /* SleepSettingsErrorPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7874BC747F873F29F4B0402C /* SleepSettingsErrorPresenter.swift */; };
-		42AA7B5917ED72BD948A2933 /* SleepMenuFooterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F968ACF407DD2542845876D1 /* SleepMenuFooterView.swift */; };
 		4574D06CF8532F2834E2960A /* ServiceManagement.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2332A6BACEB632CCD809FD70 /* ServiceManagement.framework */; };
 		47F0FBFCEE232367BCCF66F9 /* SleepStatusIconPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61FE1EAC52788B29B90F410E /* SleepStatusIconPresenter.swift */; };
 		51E50F499E1917448642A3DF /* PrivilegedPMSetAuthorization.c in Sources */ = {isa = PBXBuildFile; fileRef = 4FB1249C6E2F6A1828A24ACD /* PrivilegedPMSetAuthorization.c */; };
@@ -117,7 +116,6 @@
 		E3EDCA04AB384A12935B72CB /* SleepScheduleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepScheduleTests.swift; sourceTree = "<group>"; };
 		E783795CA6D1811A87DB23E7 /* SleepScheduleManaging.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepScheduleManaging.swift; sourceTree = "<group>"; };
 		F81B1807083B58CD0963A0AA /* SleepStatusIconAnimationDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepStatusIconAnimationDriver.swift; sourceTree = "<group>"; };
-		F968ACF407DD2542845876D1 /* SleepMenuFooterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepMenuFooterView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -168,7 +166,6 @@
 			isa = PBXGroup;
 			children = (
 				C439D6203D207ED6E446FEAD /* SleepMenuController.swift */,
-				F968ACF407DD2542845876D1 /* SleepMenuFooterView.swift */,
 				BD52ACCDD9DF3BB6F7B5E509 /* SleepModeStrings.swift */,
 			);
 			path = Menu;
@@ -495,7 +492,6 @@
 				93A4026E418002FE1E1A9930 /* SettingsServices.swift in Sources */,
 				7DC5D9B6B1777D2C310AE154 /* SleepLoginItemSettingsSection.swift in Sources */,
 				737204020BE9CD53ABACF08A /* SleepMenuController.swift in Sources */,
-				42AA7B5917ED72BD948A2933 /* SleepMenuFooterView.swift in Sources */,
 				9D14340B345807DE51240605 /* SleepModeIconFactory.swift in Sources */,
 				E38F95F31359426EF2DEDC43 /* SleepModeIconGlyphExtractor.swift in Sources */,
 				689E0754484466D364F2589B /* SleepModeIconTimeline.swift in Sources */,
