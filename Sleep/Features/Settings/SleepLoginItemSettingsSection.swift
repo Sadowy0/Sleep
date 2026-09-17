@@ -5,7 +5,7 @@ final class SleepLoginItemSettingsSection: NSStackView {
     private let loginItemManager: any LoginItemManaging
     private let errorPresenter: any SleepSettingsErrorPresenting
 
-    private let loginToggle = NSSwitch()
+    private let loginToggle = CompactToggleSwitch()
     private let approvalLabel = SleepSettingsSectionLayout.makeSecondaryLabel()
     private let openLoginItemsButton = NSButton()
 

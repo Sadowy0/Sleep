@@ -199,7 +199,7 @@ final class SleepScheduleSettingsSection: NSStackView {
 
     private let scheduleManager: any SleepScheduleManaging
 
-    private let scheduleToggle = NSSwitch()
+    private let scheduleToggle = CompactToggleSwitch()
     let timelineView = HourTimelineView()
     private let timelineContainer = TimelineClippingContainer()
     private(set) var timelineHeightConstraint: NSLayoutConstraint!
