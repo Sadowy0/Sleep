@@ -15,11 +15,14 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
     private let failureAlertPresenter: @MainActor (String, String) -> Void
     private let showSettings: @MainActor () -> Void
     private let menu = NSMenu()
+    private let contextMenu = NSMenu()
     private let primaryItem = NSMenuItem()
     private let settingsItem = NSMenuItem()
+    private let quitItem = NSMenuItem()
     private var state: State = .loading
     private var lastVerifiedPolicy: SleepPolicy?
     private var requestGeneration = 0
+    private let monitorHolder = EventMonitorHolder()
 
     init(
         statusItem: NSStatusItem,
@@ -37,12 +40,28 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
         super.init()
 
         buildMenu()
+        buildContextMenu()
+        setupRightClickMonitor()
         render()
         refreshPolicy()
     }
 
+    deinit {
+        if let monitor = monitorHolder.monitor {
+            NSEvent.removeMonitor(monitor)
+        }
+    }
+
     func menuWillOpen(_ menu: NSMenu) {
-        refreshPolicy()
+        if menu == self.menu {
+            refreshPolicy()
+        }
+        statusItem.button?.isHighlighted = true
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        statusItem.button?.isHighlighted = false
+        statusItem.button?.needsDisplay = true
     }
 
     private var effectivePolicy: SleepPolicy {
@@ -83,12 +102,45 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
         statusItem.menu = menu
     }
 
+    private func buildContextMenu() {
+        contextMenu.delegate = self
+
+        quitItem.title = SleepModeStrings.quit
+        quitItem.target = self
+        quitItem.action = #selector(quitApp)
+        quitItem.keyEquivalent = "q"
+        contextMenu.addItem(quitItem)
+    }
+
+    private func setupRightClickMonitor() {
+        monitorHolder.monitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { [weak self] event in
+            guard let self, let button = self.statusItem.button, event.window == button.window else {
+                return event
+            }
+            let isRightClick = (event.type == .rightMouseDown)
+                || (event.modifierFlags.contains(.control))
+            if isRightClick {
+                self.contextMenu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 4), in: button)
+                return nil
+            }
+            return event
+        }
+    }
+
     @objc private func primaryAction() {
         performPrimaryAction()
     }
 
     @objc private func showSettingsView() {
         showSettings()
+    }
+
+    var contextMenuItems: [NSMenuItem] {
+        contextMenu.items
+    }
+
+    @objc func quitApp() {
+        NSApp.terminate(nil)
     }
 
     private func render(animatePolicyTransition: Bool = false) {
@@ -202,3 +254,8 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
         alert.runModal()
     }
 }
+
+private final class EventMonitorHolder: @unchecked Sendable {
+    var monitor: Any?
+}
+

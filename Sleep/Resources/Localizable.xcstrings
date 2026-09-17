@@ -25,6 +25,12 @@
         "pl" : { "stringUnit" : { "state" : "translated", "value" : "Sleep Settings…" } }
       }
     },
+    "sleep.menu.quit" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Quit Sleep" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Quit Sleep" } }
+      }
+    },
     "sleep.menu.retry" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Try again" } },

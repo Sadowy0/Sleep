@@ -57,6 +57,25 @@ final class SleepMenuControllerTests: XCTestCase {
         withExtendedLifetime(controller) {}
     }
 
+    func testContextMenuContainsQuitSleepItem() {
+        let statusItem = makeStatusItem()
+        defer { NSStatusBar.system.removeStatusItem(statusItem) }
+
+        let controller = SleepMenuController(
+            statusItem: statusItem,
+            sleepController: SleepPolicyControllerSpy(currentPolicy: .allowSystemSleep),
+            iconPresenter: SleepStatusPresenterSpy(),
+            failureAlertPresenter: { _, _ in }
+        )
+
+        let items = controller.contextMenuItems
+        XCTAssertEqual(items.count, 1)
+        XCTAssertEqual(items.first?.title, SleepModeStrings.quit)
+        XCTAssertEqual(items.first?.keyEquivalent, "q")
+        XCTAssertEqual(items.first?.action, #selector(SleepMenuController.quitApp))
+        withExtendedLifetime(controller) {}
+    }
+
     func testSuccessfulToggleWritesPersistentPolicyAndUpdatesVerifiedUI() {
         let statusItem = makeStatusItem()
         defer { NSStatusBar.system.removeStatusItem(statusItem) }
