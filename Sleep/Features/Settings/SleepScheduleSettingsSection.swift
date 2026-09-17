@@ -1,21 +1,31 @@
 import Cocoa
 
 @MainActor
-final class HourCellButton: NSButton {
-    let hour: Int
-    private(set) var isHourSelected: Bool = false
+final class HourTimelineView: NSView {
+    var activeHours: Set<Int> = [] {
+        didSet {
+            needsDisplay = true
+        }
+    }
 
-    init(hour: Int) {
-        self.hour = hour
-        super.init(frame: .zero)
-        isBordered = false
+    var onScheduleChange: (@MainActor (Set<Int>) -> Void)?
+
+    private var hoveredHour: Int?
+    private var trackingArea: NSTrackingArea?
+    private var dragTargetState: Bool?
+
+    override var isFlipped: Bool {
+        // Use standard Cocoa coordinates (y=0 at bottom) so bars rest on baseline
+        false
+    }
+
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: NSView.noIntrinsicMetric, height: 44)
+    }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
         wantsLayer = true
-        layer?.cornerRadius = 5
-        layer?.masksToBounds = true
-        focusRingType = .none
-        setButtonType(.momentaryChange)
-        title = ""
-        updateAppearance()
     }
 
     @available(*, unavailable)
@@ -23,37 +33,157 @@ final class HourCellButton: NSButton {
         nil
     }
 
-    func setSelected(_ selected: Bool) {
-        isHourSelected = selected
-        updateAppearance()
-    }
-
-    override func updateLayer() {
-        super.updateLayer()
-        updateAppearance()
-    }
-
-    private func updateAppearance() {
-        let titleString = String(format: "%02d", hour)
-        if isHourSelected {
-            layer?.backgroundColor = NSColor.controlAccentColor.cgColor
-            attributedTitle = NSAttributedString(
-                string: titleString,
-                attributes: [
-                    .foregroundColor: NSColor.white,
-                    .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
-                ]
-            )
-        } else {
-            layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.08).cgColor
-            attributedTitle = NSAttributedString(
-                string: titleString,
-                attributes: [
-                    .foregroundColor: NSColor.secondaryLabelColor,
-                    .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-                ]
-            )
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let trackingArea {
+            removeTrackingArea(trackingArea)
         }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseMoved, .mouseEnteredAndExited, .activeInActiveApp],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        self.trackingArea = area
+    }
+
+    // MARK: - Drawing
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+
+        let totalHours = 24
+        let slotWidth = bounds.width / CGFloat(totalHours)
+        guard slotWidth > 0 else { return }
+
+        let labelHeight: CGFloat = 12
+        let labelSpacing: CGFloat = 4
+        let barAreaHeight = max(bounds.height - labelHeight - labelSpacing, 10.0)
+        let barBottom = bounds.minY + labelHeight + labelSpacing
+        let barWidth = max(slotWidth - 2.5, 3.5)
+
+        // Draw 24 hour step bars
+        for hour in 0..<totalHours {
+            let slotX = bounds.minX + CGFloat(hour) * slotWidth
+            let barX = slotX + (slotWidth - barWidth) / 2.0
+            let isActive = activeHours.contains(hour)
+            let isHovered = (hour == hoveredHour)
+
+            let barHeight: CGFloat
+            let fillColor: NSColor
+
+            if isActive {
+                // Active hour: full step height with accent color
+                barHeight = barAreaHeight
+                if isHovered {
+                    fillColor = NSColor.controlAccentColor.highlight(withLevel: 0.15) ?? .controlAccentColor
+                } else {
+                    fillColor = .controlAccentColor
+                }
+            } else {
+                // Inactive hour: lower step (~38% height) with translucent gray
+                barHeight = max(barAreaHeight * 0.35, 7.0)
+                if isHovered {
+                    fillColor = NSColor.labelColor.withAlphaComponent(0.26)
+                } else {
+                    fillColor = NSColor.labelColor.withAlphaComponent(0.12)
+                }
+            }
+
+            let barRect = NSRect(x: barX, y: barBottom, width: barWidth, height: barHeight)
+            let path = NSBezierPath(roundedRect: barRect, xRadius: 2.0, yRadius: 2.0)
+            fillColor.setFill()
+            path.fill()
+        }
+
+        // Draw milestone hour labels: 00, 06, 12, 18, 23
+        let milestones: [Int] = [0, 6, 12, 18, 23]
+        let paragraphStyle = NSMutableParagraphStyle()
+        paragraphStyle.alignment = .center
+
+        let textAttrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .medium),
+            .foregroundColor: NSColor.tertiaryLabelColor,
+            .paragraphStyle: paragraphStyle
+        ]
+
+        for hour in milestones {
+            let str = String(format: "%02d", hour)
+            let slotX = bounds.minX + CGFloat(hour) * slotWidth
+            let labelWidth: CGFloat = 20
+            let labelX = slotX + (slotWidth - labelWidth) / 2.0
+            let labelRect = NSRect(x: labelX, y: bounds.minY, width: labelWidth, height: labelHeight)
+            str.draw(in: labelRect, withAttributes: textAttrs)
+        }
+    }
+
+    // MARK: - Mouse & Drag Handling
+
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        guard let hour = hourIndex(at: point) else { return }
+
+        let newState = !activeHours.contains(hour)
+        dragTargetState = newState
+        applyState(newState, to: hour)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        guard let hour = hourIndex(at: point), let targetState = dragTargetState else { return }
+        applyState(targetState, to: hour)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        dragTargetState = nil
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        let hour = hourIndex(at: point)
+        if hour != hoveredHour {
+            hoveredHour = hour
+            needsDisplay = true
+            updateToolTip(for: hour)
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        hoveredHour = nil
+        needsDisplay = true
+        toolTip = nil
+    }
+
+    private func hourIndex(at point: NSPoint) -> Int? {
+        guard bounds.contains(point) else { return nil }
+        let slotWidth = bounds.width / 24.0
+        guard slotWidth > 0 else { return nil }
+        let index = Int(point.x / slotWidth)
+        return min(max(index, 0), 23)
+    }
+
+    private func applyState(_ isActive: Bool, to hour: Int) {
+        let wasActive = activeHours.contains(hour)
+        guard wasActive != isActive else { return }
+        if isActive {
+            activeHours.insert(hour)
+        } else {
+            activeHours.remove(hour)
+        }
+        needsDisplay = true
+        updateToolTip(for: hour)
+        onScheduleChange?(activeHours)
+    }
+
+    private func updateToolTip(for hour: Int?) {
+        guard let hour else {
+            toolTip = nil
+            return
+        }
+        let endHour = (hour + 1) % 24
+        let status = activeHours.contains(hour) ? "Sleep off (awake)" : "Sleep allowed"
+        toolTip = String(format: "%02d:00 – %02d:00 (%@)", hour, endHour, status)
     }
 }
 
@@ -62,10 +192,7 @@ final class SleepScheduleSettingsSection: NSStackView {
     private let scheduleManager: any SleepScheduleManaging
 
     private let scheduleToggle = NSSwitch()
-    private var timesSeparator: NSBox!
-    private var gridContainer: NSStackView!
-    private var hourButtons: [HourCellButton] = []
-    private var activeHours: Set<Int> = []
+    private let timelineView = HourTimelineView()
 
     var onLayoutChange: (@MainActor () -> Void)?
 
@@ -85,10 +212,7 @@ final class SleepScheduleSettingsSection: NSStackView {
     func reload() {
         let schedule = scheduleManager.schedule
         scheduleToggle.state = schedule.isEnabled ? .on : .off
-        activeHours = schedule.activeHours
-        for button in hourButtons {
-            button.setSelected(activeHours.contains(button.hour))
-        }
+        timelineView.activeHours = schedule.activeHours
         updateVisibility()
     }
 
@@ -96,39 +220,8 @@ final class SleepScheduleSettingsSection: NSStackView {
         scheduleToggle.target = self
         scheduleToggle.action = #selector(scheduleToggleChanged)
 
-        for hour in 0..<24 {
-            let button = HourCellButton(hour: hour)
-            button.target = self
-            button.action = #selector(hourCellClicked(_:))
-            button.heightAnchor.constraint(equalToConstant: 26).isActive = true
-            hourButtons.append(button)
-        }
-
-        timesSeparator = SleepSettingsSectionLayout.separator()
-        buildHourGrid()
-    }
-
-    private func buildHourGrid() {
-        gridContainer = NSStackView()
-        gridContainer.orientation = .vertical
-        gridContainer.alignment = .leading
-        gridContainer.distribution = .fillEqually
-        gridContainer.spacing = 4
-
-        // 4 rows of 6 hours
-        for row in 0..<4 {
-            let rowStack = NSStackView()
-            rowStack.orientation = .horizontal
-            rowStack.alignment = .centerY
-            rowStack.distribution = .fillEqually
-            rowStack.spacing = 4
-
-            for col in 0..<6 {
-                let hourIndex = row * 6 + col
-                rowStack.addArrangedSubview(hourButtons[hourIndex])
-            }
-            gridContainer.addArrangedSubview(rowStack)
-            rowStack.widthAnchor.constraint(equalTo: gridContainer.widthAnchor).isActive = true
+        timelineView.onScheduleChange = { [weak self] updatedHours in
+            self?.saveSchedule(updatedHours)
         }
     }
 
@@ -137,7 +230,7 @@ final class SleepScheduleSettingsSection: NSStackView {
         alignment = .leading
         spacing = 8
 
-        // Header row: "Daily Schedule" [left, low hugging] ... [switch, right]
+        // Header row: "Daily Schedule" [left] ... [switch, right]
         let titleLabel = NSTextField(labelWithString: SleepSettingsStrings.scheduleTitle)
         titleLabel.font = .systemFont(ofSize: 13, weight: .semibold)
         titleLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -149,42 +242,26 @@ final class SleepScheduleSettingsSection: NSStackView {
         addArrangedSubview(headerRow)
         headerRow.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
 
-        // Separator between header and 24-hour grid
-        addArrangedSubview(timesSeparator)
-        timesSeparator.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
-
-        // 24-hour grid
-        addArrangedSubview(gridContainer)
-        gridContainer.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
+        // 24-hour single-line step timeline bar
+        addArrangedSubview(timelineView)
+        timelineView.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
     }
 
     private func updateVisibility() {
         let isEnabled = scheduleToggle.state == .on
-        timesSeparator.isHidden = !isEnabled
-        gridContainer.isHidden = !isEnabled
+        timelineView.isHidden = !isEnabled
     }
 
     @objc private func scheduleToggleChanged() {
         updateVisibility()
-        saveSchedule()
+        saveSchedule(timelineView.activeHours)
         onLayoutChange?()
     }
 
-    @objc private func hourCellClicked(_ sender: HourCellButton) {
-        let hour = sender.hour
-        if activeHours.contains(hour) {
-            activeHours.remove(hour)
-        } else {
-            activeHours.insert(hour)
-        }
-        sender.setSelected(activeHours.contains(hour))
-        saveSchedule()
-    }
-
-    private func saveSchedule() {
+    private func saveSchedule(_ hours: Set<Int>) {
         let schedule = SleepSchedule(
             isEnabled: scheduleToggle.state == .on,
-            activeHours: activeHours
+            activeHours: hours
         )
         try? scheduleManager.updateSchedule(schedule)
     }
