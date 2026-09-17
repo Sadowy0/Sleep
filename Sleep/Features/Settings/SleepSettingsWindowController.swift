@@ -1,10 +1,12 @@
 import Cocoa
 
 @MainActor
-final class SleepSettingsWindowController: NSWindowController {
+final class SleepSettingsWindowController: NSObject, NSPopoverDelegate {
     private let scheduleSection: SleepScheduleSettingsSection
     private let loginItemSection: SleepLoginItemSettingsSection
     private let permissionSection: SleepPermissionSettingsSection
+    private let popover = NSPopover()
+    private weak var currentPositioningView: NSView?
 
     init(
         scheduleManager: any SleepScheduleManaging,
@@ -12,9 +14,7 @@ final class SleepSettingsWindowController: NSWindowController {
         permissionManager: any SystemSleepPermissionManaging,
         calendar: Calendar = .autoupdatingCurrent
     ) {
-        let settingsWindow = Self.makeWindow()
-        let errorPresenter = SleepSettingsErrorPresenter(window: settingsWindow)
-
+        let errorPresenter = SleepSettingsErrorPresenter()
         scheduleSection = SleepScheduleSettingsSection(
             scheduleManager: scheduleManager,
             calendar: calendar
@@ -28,49 +28,83 @@ final class SleepSettingsWindowController: NSWindowController {
             errorPresenter: errorPresenter
         )
 
-        super.init(window: settingsWindow)
-        buildWindowContents()
+        super.init()
+        buildPopoverContents()
     }
 
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    func showSettings() {
+    func showSettings(anchoredTo positioningView: NSView) {
+        currentPositioningView = positioningView
         scheduleSection.reload()
         loginItemSection.reload()
         permissionSection.reload()
-        showWindow(nil)
-        window?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+
+        if popover.isShown {
+            popover.performClose(nil)
+            return
+        }
+
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.popover.show(
+                relativeTo: positioningView.bounds,
+                of: positioningView,
+                preferredEdge: .minY
+            )
+            self.popover.contentViewController?.view.window?.makeKey()
+            NSApp.activate(ignoringOtherApps: true)
+        }
     }
 
-    private static func makeWindow() -> NSWindow {
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 440, height: 510),
-            styleMask: [.titled, .closable, .miniaturizable],
-            backing: .buffered,
-            defer: false
-        )
-        window.title = SleepSettingsStrings.title
-        window.isReleasedWhenClosed = false
-        window.center()
-        return window
+    func showSettings() {
+        if let currentPositioningView {
+            showSettings(anchoredTo: currentPositioningView)
+        }
     }
 
-    private func buildWindowContents() {
-        guard let window else { return }
+    @objc private func closePopover() {
+        popover.performClose(nil)
+    }
 
+    private func buildPopoverContents() {
+        let contentViewController = NSViewController()
         let contentView = NSView()
-        window.contentView = contentView
+        contentViewController.view = contentView
+
+        let titleLabel = NSTextField(labelWithString: SleepSettingsStrings.title)
+        titleLabel.font = .systemFont(ofSize: 15, weight: .bold)
+        titleLabel.textColor = .labelColor
+
+        let closeButton = NSButton()
+        closeButton.image = NSImage(
+            systemSymbolName: "xmark.circle.fill",
+            accessibilityDescription: "Close"
+        )?.withSymbolConfiguration(.init(pointSize: 13, weight: .medium))
+        closeButton.isBordered = false
+        closeButton.bezelStyle = .regularSquare
+        closeButton.contentTintColor = .secondaryLabelColor
+        closeButton.target = self
+        closeButton.action = #selector(closePopover)
+
+        let headerRow = NSStackView(views: [titleLabel, closeButton])
+        headerRow.orientation = .horizontal
+        headerRow.alignment = .centerY
+        headerRow.distribution = .fill
+        titleLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        closeButton.setContentHuggingPriority(.required, for: .horizontal)
 
         let contentStack = NSStackView()
         contentStack.orientation = .vertical
         contentStack.alignment = .leading
-        contentStack.spacing = 18
+        contentStack.spacing = 16
         contentStack.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(contentStack)
+
+        contentStack.addArrangedSubview(headerRow)
+        headerRow.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
+
+        let titleSeparator = SleepSettingsSectionLayout.separator()
+        contentStack.addArrangedSubview(titleSeparator)
+        titleSeparator.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
 
         let sections: [NSStackView] = [scheduleSection, loginItemSection, permissionSection]
         for (index, section) in sections.enumerated() {
@@ -84,10 +118,16 @@ final class SleepSettingsWindowController: NSWindowController {
         }
 
         NSLayoutConstraint.activate([
-            contentStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 22),
-            contentStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -22),
-            contentStack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 20),
-            contentStack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -20)
+            contentStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 20),
+            contentStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -20),
+            contentStack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 18),
+            contentStack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -18),
+            contentView.widthAnchor.constraint(equalToConstant: 380)
         ])
+
+        popover.contentViewController = contentViewController
+        popover.behavior = .transient
+        popover.animates = true
+        popover.delegate = self
     }
 }

@@ -9,7 +9,7 @@ protocol SleepSettingsErrorPresenting: AnyObject {
 final class SleepSettingsErrorPresenter: SleepSettingsErrorPresenting {
     private weak var window: NSWindow?
 
-    init(window: NSWindow) {
+    init(window: NSWindow? = nil) {
         self.window = window
     }
 
