@@ -71,15 +71,20 @@ final class SleepSettingsWindowController: NSObject {
 
     /// Shows the settings menu anchored under `button`, exactly where
     /// NSMenu places its standard menus.
+    /// Called from within a menu action, so we defer to the next runloop
+    /// cycle to let the main menu fully close before we popUp.
     func showSettings(anchoredTo button: NSButton) {
         scheduleSection.reload()
         loginItemSection.reload()
         permissionSection.reload()
-        updatePermissionVisibility(animated: false)
 
-        // Position: bottom-left of the button (same as NSMenu anchor)
-        let pt = NSPoint(x: 0, y: button.bounds.height + 4)
-        settingsMenu.popUp(positioning: nil, at: pt, in: button)
+        // Defer until the main NSMenu has finished its close tracking
+        DispatchQueue.main.async { [weak self, weak button] in
+            guard let self, let button else { return }
+            // Position: top-left of the button window, directly under it
+            let pt = NSPoint(x: 0, y: button.bounds.height + 4)
+            self.settingsMenu.popUp(positioning: nil, at: pt, in: button)
+        }
     }
 
     // MARK: - Private
@@ -90,7 +95,7 @@ final class SleepSettingsWindowController: NSObject {
         // --- Daily Schedule row ---
         let scheduleItem = NSMenuItem()
         scheduleItem.view = SettingsItemView(contentView: scheduleSection)
-        scheduleItem.isEnabled = false  // interactive controls in view handle actions
+        scheduleItem.isEnabled = true
         settingsMenu.addItem(scheduleItem)
 
         // --- separator ---
@@ -99,14 +104,14 @@ final class SleepSettingsWindowController: NSObject {
         // --- Start at login row ---
         let loginItem = NSMenuItem()
         loginItem.view = SettingsItemView(contentView: loginItemSection)
-        loginItem.isEnabled = false
+        loginItem.isEnabled = true
         settingsMenu.addItem(loginItem)
 
         // --- Permission row (hidden when not needed) ---
         let permSeparator = NSMenuItem.separator()
         let permItem = NSMenuItem()
         permItem.view = SettingsItemView(contentView: permissionSection)
-        permItem.isEnabled = false
+        permItem.isEnabled = true
 
         settingsMenu.addItem(permSeparator)
         settingsMenu.addItem(permItem)
