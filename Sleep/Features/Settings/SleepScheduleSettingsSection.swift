@@ -189,11 +189,20 @@ final class HourTimelineView: NSView {
 }
 
 @MainActor
+final class TimelineClippingContainer: NSView {
+    override var isFlipped: Bool { true }
+}
+
+@MainActor
 final class SleepScheduleSettingsSection: NSStackView {
+    static let timelineTotalHeight: CGFloat = 52.0 // 44pt timeline + 8pt top padding
+
     private let scheduleManager: any SleepScheduleManaging
 
     private let scheduleToggle = NSSwitch()
     let timelineView = HourTimelineView()
+    private let timelineContainer = TimelineClippingContainer()
+    private(set) var timelineHeightConstraint: NSLayoutConstraint!
 
     var onLayoutChange: (@MainActor () -> Void)?
     var onRequestAnimatedToggle: (@MainActor (Bool) -> Void)?
@@ -215,7 +224,8 @@ final class SleepScheduleSettingsSection: NSStackView {
         let schedule = scheduleManager.schedule
         scheduleToggle.state = schedule.isEnabled ? .on : .off
         timelineView.activeHours = schedule.activeHours
-        timelineView.isHidden = !schedule.isEnabled
+        let targetHeight: CGFloat = schedule.isEnabled ? Self.timelineTotalHeight : 0.0
+        timelineHeightConstraint.constant = targetHeight
         timelineView.alphaValue = schedule.isEnabled ? 1.0 : 0.0
     }
 
@@ -231,7 +241,7 @@ final class SleepScheduleSettingsSection: NSStackView {
     private func buildLayout() {
         orientation = .vertical
         alignment = .leading
-        spacing = 8
+        spacing = 0
 
         // Header row: "Daily Schedule" [left] ... [switch, right]
         let titleLabel = NSTextField(labelWithString: SleepSettingsStrings.scheduleTitle)
@@ -245,9 +255,32 @@ final class SleepScheduleSettingsSection: NSStackView {
         addArrangedSubview(headerRow)
         headerRow.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
 
-        // 24-hour single-line step timeline bar
-        addArrangedSubview(timelineView)
-        timelineView.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
+        // Masked clipping container for fluid height animation
+        timelineContainer.wantsLayer = true
+        timelineContainer.layer?.masksToBounds = true
+        timelineContainer.translatesAutoresizingMaskIntoConstraints = false
+        addArrangedSubview(timelineContainer)
+        timelineContainer.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
+
+        timelineView.translatesAutoresizingMaskIntoConstraints = false
+        timelineContainer.addSubview(timelineView)
+
+        let topPadding: CGFloat = 8.0
+        let timelineHeight: CGFloat = 44.0
+
+        NSLayoutConstraint.activate([
+            timelineView.topAnchor.constraint(equalTo: timelineContainer.topAnchor, constant: topPadding),
+            timelineView.leadingAnchor.constraint(equalTo: timelineContainer.leadingAnchor),
+            timelineView.trailingAnchor.constraint(equalTo: timelineContainer.trailingAnchor),
+            timelineView.heightAnchor.constraint(equalToConstant: timelineHeight)
+        ])
+
+        let isEnabled = scheduleManager.schedule.isEnabled
+        let initialHeight: CGFloat = isEnabled ? Self.timelineTotalHeight : 0.0
+        timelineHeightConstraint = timelineContainer.heightAnchor.constraint(equalToConstant: initialHeight)
+        timelineHeightConstraint.isActive = true
+
+        timelineView.alphaValue = isEnabled ? 1.0 : 0.0
     }
 
     @objc private func scheduleToggleChanged() {
@@ -256,7 +289,7 @@ final class SleepScheduleSettingsSection: NSStackView {
         if let onRequestAnimatedToggle {
             onRequestAnimatedToggle(isEnabled)
         } else {
-            timelineView.isHidden = !isEnabled
+            timelineHeightConstraint.constant = isEnabled ? Self.timelineTotalHeight : 0.0
             timelineView.alphaValue = isEnabled ? 1.0 : 0.0
             onLayoutChange?()
         }
