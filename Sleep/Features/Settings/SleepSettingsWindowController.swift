@@ -262,9 +262,10 @@ final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate 
         let screen = buttonWindow.screen ?? NSScreen.main
         let screenFrame = screen?.visibleFrame ?? buttonScreenFrame
 
-        let preferredX = buttonScreenFrame.midX - (width / 2.0)
+        // Align with the left edge of the status button, matching native NSMenu position
+        let preferredX = buttonScreenFrame.minX
         let x = min(max(screenFrame.minX + 8, preferredX), screenFrame.maxX - width - 8)
-        let y = buttonScreenFrame.minY
+        let y = buttonScreenFrame.minY - 5
 
         window.setFrameTopLeftPoint(NSPoint(x: x, y: y))
         window.invalidateShadow()
