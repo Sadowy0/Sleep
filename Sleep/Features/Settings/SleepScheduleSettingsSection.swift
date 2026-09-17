@@ -14,8 +14,19 @@ final class HourTimelineView: NSView {
     private var trackingArea: NSTrackingArea?
     private var dragTargetState: Bool?
 
+    private static let milestones: [Int] = [0, 6, 12, 18, 23]
+    private static let textAttrs: [NSAttributedString.Key: Any] = {
+        let style = NSMutableParagraphStyle()
+        style.alignment = .center
+        return [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .medium),
+            .foregroundColor: NSColor.tertiaryLabelColor,
+            .paragraphStyle: style
+        ]
+    }()
+
     override var isFlipped: Bool {
-        // Use standard Cocoa coordinates (y=0 at bottom) so bars rest on baseline
+        // Standard Cocoa coordinates (y=0 at bottom) so bars rest on baseline
         false
     }
 
@@ -74,7 +85,7 @@ final class HourTimelineView: NSView {
             let fillColor: NSColor
 
             if isActive {
-                // Active hour: full step height with accent color
+                // Active hour: full step height with accent color (Sleep on)
                 barHeight = barAreaHeight
                 if isHovered {
                     fillColor = NSColor.controlAccentColor.highlight(withLevel: 0.15) ?? .controlAccentColor
@@ -82,7 +93,7 @@ final class HourTimelineView: NSView {
                     fillColor = .controlAccentColor
                 }
             } else {
-                // Inactive hour: lower step (~38% height) with translucent gray
+                // Inactive hour: lower step (~35% height) with translucent gray (Sleep off)
                 barHeight = max(barAreaHeight * 0.35, 7.0)
                 if isHovered {
                     fillColor = NSColor.labelColor.withAlphaComponent(0.26)
@@ -98,23 +109,13 @@ final class HourTimelineView: NSView {
         }
 
         // Draw milestone hour labels: 00, 06, 12, 18, 23
-        let milestones: [Int] = [0, 6, 12, 18, 23]
-        let paragraphStyle = NSMutableParagraphStyle()
-        paragraphStyle.alignment = .center
-
-        let textAttrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .medium),
-            .foregroundColor: NSColor.tertiaryLabelColor,
-            .paragraphStyle: paragraphStyle
-        ]
-
-        for hour in milestones {
+        for hour in Self.milestones {
             let str = String(format: "%02d", hour)
             let slotX = bounds.minX + CGFloat(hour) * slotWidth
             let labelWidth: CGFloat = 20
             let labelX = slotX + (slotWidth - labelWidth) / 2.0
             let labelRect = NSRect(x: labelX, y: bounds.minY, width: labelWidth, height: labelHeight)
-            str.draw(in: labelRect, withAttributes: textAttrs)
+            str.draw(in: labelRect, withAttributes: Self.textAttrs)
         }
     }
 
@@ -192,9 +193,10 @@ final class SleepScheduleSettingsSection: NSStackView {
     private let scheduleManager: any SleepScheduleManaging
 
     private let scheduleToggle = NSSwitch()
-    private let timelineView = HourTimelineView()
+    let timelineView = HourTimelineView()
 
     var onLayoutChange: (@MainActor () -> Void)?
+    var onRequestAnimatedToggle: (@MainActor (Bool) -> Void)?
 
     init(scheduleManager: any SleepScheduleManaging) {
         self.scheduleManager = scheduleManager
@@ -213,7 +215,8 @@ final class SleepScheduleSettingsSection: NSStackView {
         let schedule = scheduleManager.schedule
         scheduleToggle.state = schedule.isEnabled ? .on : .off
         timelineView.activeHours = schedule.activeHours
-        updateVisibility()
+        timelineView.isHidden = !schedule.isEnabled
+        timelineView.alphaValue = schedule.isEnabled ? 1.0 : 0.0
     }
 
     private func configureControls() {
@@ -247,15 +250,16 @@ final class SleepScheduleSettingsSection: NSStackView {
         timelineView.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
     }
 
-    private func updateVisibility() {
-        let isEnabled = scheduleToggle.state == .on
-        timelineView.isHidden = !isEnabled
-    }
-
     @objc private func scheduleToggleChanged() {
-        updateVisibility()
+        let isEnabled = scheduleToggle.state == .on
         saveSchedule(timelineView.activeHours)
-        onLayoutChange?()
+        if let onRequestAnimatedToggle {
+            onRequestAnimatedToggle(isEnabled)
+        } else {
+            timelineView.isHidden = !isEnabled
+            timelineView.alphaValue = isEnabled ? 1.0 : 0.0
+            onLayoutChange?()
+        }
     }
 
     private func saveSchedule(_ hours: Set<Int>) {

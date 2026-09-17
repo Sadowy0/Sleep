@@ -196,6 +196,10 @@ final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate 
     }
 
     private func setupCallbacks() {
+        scheduleSection.onRequestAnimatedToggle = { [weak self] isEnabled in
+            self?.animateScheduleVisibility(to: isEnabled)
+        }
+
         scheduleSection.onLayoutChange = { [weak self] in
             self?.resizeWindowToFit(animated: true)
         }
@@ -206,6 +210,64 @@ final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate 
             self.permissionSection.isHidden = isReady
             self.permissionSeparator.isHidden = isReady
             self.resizeWindowToFit(animated: false)
+        }
+    }
+
+    private func animateScheduleVisibility(to isEnabled: Bool) {
+        guard let window, let glass = window.contentView else { return }
+
+        let timeline = scheduleSection.timelineView
+        let oldHeight = window.frame.height
+
+        if isEnabled {
+            // Expand: unhide with alpha 0, compute target, then smoothly animate frame & alpha together
+            timeline.alphaValue = 0.0
+            timeline.isHidden = false
+            glass.layoutSubtreeIfNeeded()
+
+            let targetSize = glass.fittingSize
+            let heightDiff = targetSize.height - oldHeight
+            var targetFrame = window.frame
+            targetFrame.origin.y -= heightDiff
+            targetFrame.size.height = targetSize.height
+            targetFrame.size.width = max(targetSize.width, 280)
+
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.22
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                context.allowsImplicitAnimation = true
+                window.animator().setFrame(targetFrame, display: true)
+                timeline.animator().alphaValue = 1.0
+            } completionHandler: {
+                DispatchQueue.main.async {
+                    window.invalidateShadow()
+                }
+            }
+        } else {
+            // Collapse: compute target when hidden, keep visible for fade-out, then animate frame & alpha together
+            timeline.isHidden = true
+            glass.layoutSubtreeIfNeeded()
+            let targetSize = glass.fittingSize
+            timeline.isHidden = false
+
+            let heightDiff = targetSize.height - oldHeight
+            var targetFrame = window.frame
+            targetFrame.origin.y -= heightDiff
+            targetFrame.size.height = targetSize.height
+            targetFrame.size.width = max(targetSize.width, 280)
+
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.18
+                context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                context.allowsImplicitAnimation = true
+                window.animator().setFrame(targetFrame, display: true)
+                timeline.animator().alphaValue = 0.0
+            } completionHandler: {
+                DispatchQueue.main.async {
+                    timeline.isHidden = true
+                    window.invalidateShadow()
+                }
+            }
         }
     }
 
