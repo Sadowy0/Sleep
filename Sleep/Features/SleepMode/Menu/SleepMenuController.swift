@@ -1,7 +1,7 @@
 import Cocoa
 
 @MainActor
-final class SleepMenuController: NSObject, NSMenuDelegate, NSPopoverDelegate {
+final class SleepMenuController: NSObject, NSMenuDelegate {
     private enum State: Equatable {
         case loading
         case policy(SleepPolicy)
@@ -12,36 +12,44 @@ final class SleepMenuController: NSObject, NSMenuDelegate, NSPopoverDelegate {
     private let statusItem: NSStatusItem
     private let sleepController: any SleepPolicyControlling
     private let iconPresenter: any SleepStatusPresenting
-    private let failureAlertPresenter: @MainActor (String, String) -> Void
-    private let showSettings: @MainActor () -> Void
+    private let scheduleManager: (any SleepScheduleManaging)?
+    private let loginItemManager: (any LoginItemManaging)?
+    private let permissionManager: (any SystemSleepPermissionManaging)?
     private let settingsController: SleepSettingsWindowController?
+    private let showSettings: @MainActor () -> Void
+    private let failureAlertPresenter: @MainActor (String, String) -> Void
 
     let menu = NSMenu()
     let primaryItem = NSMenuItem()
     let settingsItem = NSMenuItem()
+    private let settingsMenu = NSMenu(title: SleepModeStrings.settings)
 
-    private let popover = NSPopover()
-    private let primaryRow = MenuRowView(title: SleepModeStrings.turnOffSleep, showsChevron: false)
-    private let settingsRow = MenuRowView(title: SleepModeStrings.settings, showsChevron: true)
-    private let topSeparator = SleepSettingsSectionLayout.separator()
-    private let settingsSeparator = SleepSettingsSectionLayout.separator()
-    private let settingsContainer = NSView()
-    private var widthConstraint: NSLayoutConstraint?
-    private(set) var isExpanded = false
+    // Settings submenu items
+    private let scheduleToggleItem = NSMenuItem()
+    private let turnOffAtItem = NSMenuItem()
+    private let turnOnAtItem = NSMenuItem()
+    private let turnOffSubmenu = NSMenu()
+    private let turnOnSubmenu = NSMenu()
+
+    private let loginToggleItem = NSMenuItem()
+    private let loginApprovalItem = NSMenuItem()
+
+    private let permissionStatusItem = NSMenuItem()
+
+    private let quitItem = NSMenuItem()
 
     private var state: State = .loading
     private var lastVerifiedPolicy: SleepPolicy?
     private var requestGeneration = 0
-
-    private static var isRunningUnitTests: Bool {
-        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-            || NSClassFromString("XCTestCase") != nil
-    }
+    private var lastPermissionStatus: SystemSleepPermissionStatus = .ready
 
     init(
         statusItem: NSStatusItem,
         sleepController: any SleepPolicyControlling,
         iconPresenter: (any SleepStatusPresenting)? = nil,
+        scheduleManager: (any SleepScheduleManaging)? = nil,
+        loginItemManager: (any LoginItemManaging)? = nil,
+        permissionManager: (any SystemSleepPermissionManaging)? = nil,
         settingsController: SleepSettingsWindowController? = nil,
         showSettings: @escaping @MainActor () -> Void = {},
         failureAlertPresenter: @escaping @MainActor (String, String) -> Void =
@@ -50,24 +58,25 @@ final class SleepMenuController: NSObject, NSMenuDelegate, NSPopoverDelegate {
         self.statusItem = statusItem
         self.sleepController = sleepController
         self.iconPresenter = iconPresenter ?? SleepStatusIconPresenter(button: statusItem.button)
+        self.scheduleManager = scheduleManager
+        self.loginItemManager = loginItemManager
+        self.permissionManager = permissionManager
         self.settingsController = settingsController
         self.showSettings = showSettings
         self.failureAlertPresenter = failureAlertPresenter
         super.init()
 
-        primaryRow.target = self
-        primaryRow.action = #selector(primaryRowClicked)
-        settingsRow.target = self
-        settingsRow.action = #selector(settingsRowClicked)
-
         buildMenu()
-        buildPopover()
         render()
         refreshPolicy()
     }
 
     func menuWillOpen(_ menu: NSMenu) {
-        refreshPolicy()
+        if menu == self.menu {
+            refreshPolicy()
+        }
+        refreshPermission()
+        updateSettingsMenu()
     }
 
     private var effectivePolicy: SleepPolicy {
@@ -92,160 +101,295 @@ final class SleepMenuController: NSObject, NSMenuDelegate, NSPopoverDelegate {
         }
     }
 
-    func toggleExpansion() {
-        isExpanded.toggle()
-        settingsRow.isExpanded = isExpanded
-        if isExpanded {
-            settingsController?.reload()
-        }
-        showSettings()
-
-        let targetSize = isExpanded ? NSSize(width: 360, height: 490) : NSSize(width: 220, height: 68)
-        let targetWidth: CGFloat = isExpanded ? 360 : 220
-
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.2
-            context.allowsImplicitAnimation = true
-
-            settingsSeparator.isHidden = !isExpanded
-            settingsContainer.isHidden = !isExpanded
-            widthConstraint?.constant = targetWidth
-
-            popover.contentSize = targetSize
-            popover.contentViewController?.view.layoutSubtreeIfNeeded()
-        }
-    }
-
     private func buildMenu() {
         menu.delegate = self
+        menu.autoenablesItems = false
 
         primaryItem.target = self
         primaryItem.action = #selector(primaryAction)
         menu.addItem(primaryItem)
+
         menu.addItem(.separator())
 
         settingsItem.title = SleepModeStrings.settings
         settingsItem.target = self
-        settingsItem.action = #selector(showSettingsView)
+        settingsItem.action = #selector(settingsItemClicked)
+        settingsItem.submenu = settingsMenu
         menu.addItem(settingsItem)
 
-        if Self.isRunningUnitTests {
-            statusItem.menu = menu
+        buildSettingsSubmenu()
+
+        statusItem.menu = menu
+    }
+
+    private func buildSettingsSubmenu() {
+        settingsMenu.delegate = self
+        settingsMenu.autoenablesItems = false
+
+        // 1. Schedule
+        scheduleToggleItem.title = SleepSettingsStrings.enableSchedule
+        scheduleToggleItem.target = self
+        scheduleToggleItem.action = #selector(toggleScheduleAction)
+        settingsMenu.addItem(scheduleToggleItem)
+
+        turnOffAtItem.title = SleepSettingsStrings.turnOffSleepAt
+        turnOffAtItem.submenu = turnOffSubmenu
+        settingsMenu.addItem(turnOffAtItem)
+
+        turnOnAtItem.title = SleepSettingsStrings.turnOnSleepAt
+        turnOnAtItem.submenu = turnOnSubmenu
+        settingsMenu.addItem(turnOnAtItem)
+
+        settingsMenu.addItem(.separator())
+
+        // 2. Start at login
+        loginToggleItem.title = SleepSettingsStrings.loginTitle
+        loginToggleItem.target = self
+        loginToggleItem.action = #selector(toggleLoginItemAction)
+        settingsMenu.addItem(loginToggleItem)
+
+        loginApprovalItem.title = SleepSettingsStrings.openLoginItems
+        loginApprovalItem.target = self
+        loginApprovalItem.action = #selector(openLoginItemsAction)
+        loginApprovalItem.isHidden = true
+        settingsMenu.addItem(loginApprovalItem)
+
+        settingsMenu.addItem(.separator())
+
+        // 3. Permission
+        permissionStatusItem.title = SleepSettingsStrings.permissionTitle
+        permissionStatusItem.target = self
+        permissionStatusItem.action = #selector(permissionItemAction)
+        settingsMenu.addItem(permissionStatusItem)
+
+        settingsMenu.addItem(.separator())
+
+        // 4. Quit
+        quitItem.title = "Quit Sleep"
+        quitItem.target = NSApp
+        quitItem.action = #selector(NSApplication.terminate(_:))
+        quitItem.keyEquivalent = "q"
+        settingsMenu.addItem(quitItem)
+    }
+
+    private func updateSettingsMenu() {
+        // Schedule
+        if let schedule = scheduleManager?.schedule {
+            scheduleToggleItem.state = schedule.isEnabled ? .on : .off
+            scheduleToggleItem.isEnabled = true
+
+            turnOffAtItem.title = "\(SleepSettingsStrings.turnOffSleepAt): \(formatMinute(schedule.turnOffSleepMinute))"
+            turnOnAtItem.title = "\(SleepSettingsStrings.turnOnSleepAt): \(formatMinute(schedule.turnOnSleepMinute))"
+            turnOffAtItem.isEnabled = true
+            turnOnAtItem.isEnabled = true
+
+            rebuildTimeSubmenu(
+                turnOffSubmenu,
+                selectedMinute: schedule.turnOffSleepMinute,
+                action: #selector(selectTurnOffMinute(_:))
+            )
+            rebuildTimeSubmenu(
+                turnOnSubmenu,
+                selectedMinute: schedule.turnOnSleepMinute,
+                action: #selector(selectTurnOnMinute(_:))
+            )
         } else {
-            statusItem.menu = nil
-            statusItem.button?.target = self
-            statusItem.button?.action = #selector(statusItemClicked)
-            statusItem.button?.sendAction(on: [.leftMouseUp])
+            scheduleToggleItem.isEnabled = false
+            turnOffAtItem.isEnabled = false
+            turnOnAtItem.isEnabled = false
+        }
+
+        // Login Item
+        if let loginManager = loginItemManager {
+            let status = loginManager.currentStatus()
+            loginToggleItem.isEnabled = true
+            switch status {
+            case .enabled:
+                loginToggleItem.state = .on
+                loginApprovalItem.isHidden = true
+            case .notRegistered:
+                loginToggleItem.state = .off
+                loginApprovalItem.isHidden = true
+            case .requiresApproval:
+                loginToggleItem.state = .off
+                loginApprovalItem.title = SleepSettingsStrings.openLoginItems
+                loginApprovalItem.isHidden = false
+            }
+        } else {
+            loginToggleItem.isEnabled = false
+            loginApprovalItem.isHidden = true
+        }
+
+        // Permission
+        switch lastPermissionStatus {
+        case .ready:
+            permissionStatusItem.title = "Sleep Permission: Ready"
+            permissionStatusItem.state = .on
+            permissionStatusItem.isEnabled = false
+        case .needsRepair:
+            permissionStatusItem.title = SleepSettingsStrings.repairPermission
+            permissionStatusItem.state = .off
+            permissionStatusItem.isEnabled = true
         }
     }
 
-    private func buildPopover() {
-        let contentViewController = NSViewController()
-        let contentView = NSView()
-        contentViewController.view = contentView
+    private func rebuildTimeSubmenu(
+        _ submenu: NSMenu,
+        selectedMinute: Int,
+        action: Selector
+    ) {
+        submenu.removeAllItems()
+        submenu.autoenablesItems = false
 
-        let rootStack = NSStackView()
-        rootStack.orientation = .vertical
-        rootStack.alignment = .leading
-        rootStack.spacing = 3
-        rootStack.translatesAutoresizingMaskIntoConstraints = false
-        contentView.addSubview(rootStack)
-
-        rootStack.addArrangedSubview(primaryRow)
-        primaryRow.widthAnchor.constraint(equalTo: rootStack.widthAnchor).isActive = true
-
-        rootStack.addArrangedSubview(topSeparator)
-        topSeparator.widthAnchor.constraint(equalTo: rootStack.widthAnchor).isActive = true
-
-        rootStack.addArrangedSubview(settingsRow)
-        settingsRow.widthAnchor.constraint(equalTo: rootStack.widthAnchor).isActive = true
-
-        settingsSeparator.isHidden = true
-        rootStack.addArrangedSubview(settingsSeparator)
-        settingsSeparator.widthAnchor.constraint(equalTo: rootStack.widthAnchor).isActive = true
-
-        settingsContainer.translatesAutoresizingMaskIntoConstraints = false
-        settingsContainer.isHidden = true
-        rootStack.addArrangedSubview(settingsContainer)
-        settingsContainer.widthAnchor.constraint(equalTo: rootStack.widthAnchor).isActive = true
-
-        if let settingsView = settingsController?.makeSettingsView() {
-            settingsContainer.addSubview(settingsView)
-            NSLayoutConstraint.activate([
-                settingsView.leadingAnchor.constraint(equalTo: settingsContainer.leadingAnchor, constant: 10),
-                settingsView.trailingAnchor.constraint(equalTo: settingsContainer.trailingAnchor, constant: -10),
-                settingsView.topAnchor.constraint(equalTo: settingsContainer.topAnchor, constant: 8),
-                settingsView.bottomAnchor.constraint(equalTo: settingsContainer.bottomAnchor, constant: -8)
-            ])
+        var candidateHours = Array(0..<24).map { $0 * 60 }
+        if !candidateHours.contains(selectedMinute) {
+            candidateHours.append(selectedMinute)
+            candidateHours.sort()
         }
 
-        let width = contentView.widthAnchor.constraint(equalToConstant: 220)
-        self.widthConstraint = width
-        let bottom = rootStack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -5)
-        bottom.priority = .defaultLow
-
-        NSLayoutConstraint.activate([
-            width,
-            bottom,
-            rootStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 5),
-            rootStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -5),
-            rootStack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 5)
-        ])
-
-        popover.contentViewController = contentViewController
-        popover.behavior = .transient
-        popover.animates = true
-        popover.delegate = self
-        popover.contentSize = NSSize(width: 220, height: 68)
-    }
-
-    private var lastCloseTime: TimeInterval = 0
-
-    @objc private func statusItemClicked() {
-        let timeSinceClose = ProcessInfo.processInfo.systemUptime - lastCloseTime
-        if popover.isShown {
-            popover.performClose(nil)
-        } else if timeSinceClose < 0.25 {
-            return
-        } else if let button = statusItem.button {
-            refreshPolicy()
-            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-            popover.contentViewController?.view.window?.makeKey()
-            NSApp.activate(ignoringOtherApps: true)
+        for minute in candidateHours {
+            let item = NSMenuItem(
+                title: formatMinute(minute),
+                action: action,
+                keyEquivalent: ""
+            )
+            item.target = self
+            item.representedObject = minute
+            item.state = (minute == selectedMinute) ? .on : .off
+            submenu.addItem(item)
         }
     }
 
-    func popoverWillShow(_ notification: Notification) {
-        statusItem.button?.isHighlighted = true
-    }
-
-    func popoverDidClose(_ notification: Notification) {
-        lastCloseTime = ProcessInfo.processInfo.systemUptime
-        statusItem.button?.isHighlighted = false
-        if isExpanded {
-            isExpanded = false
-            settingsRow.isExpanded = false
-            settingsSeparator.isHidden = true
-            settingsContainer.isHidden = true
-            widthConstraint?.constant = 220
-            popover.contentSize = NSSize(width: 220, height: 68)
-        }
+    private func formatMinute(_ minute: Int) -> String {
+        let hour = (minute / 60) % 24
+        let min = minute % 60
+        return String(format: "%02d:%02d", hour, min)
     }
 
     @objc private func primaryAction() {
         performPrimaryAction()
     }
 
-    @objc private func primaryRowClicked() {
-        performPrimaryAction()
+    @objc private func settingsItemClicked() {
+        showSettings()
     }
 
-    @objc private func showSettingsView() {
-        toggleExpansion()
+    @objc private func toggleScheduleAction() {
+        guard let scheduleManager else { return }
+        let current = scheduleManager.schedule
+        let newSchedule = SleepSchedule(
+            isEnabled: !current.isEnabled,
+            turnOffSleepMinute: current.turnOffSleepMinute,
+            turnOnSleepMinute: current.turnOnSleepMinute
+        )
+        do {
+            try scheduleManager.updateSchedule(newSchedule)
+            updateSettingsMenu()
+        } catch {
+            failureAlertPresenter(
+                SleepSettingsStrings.scheduleTitle,
+                SleepSettingsStrings.scheduleTimesMustDiffer
+            )
+        }
     }
 
-    @objc private func settingsRowClicked() {
-        toggleExpansion()
+    @objc private func selectTurnOffMinute(_ sender: NSMenuItem) {
+        guard let scheduleManager, let minute = sender.representedObject as? Int else { return }
+        let current = scheduleManager.schedule
+        guard minute != current.turnOnSleepMinute else {
+            failureAlertPresenter(
+                SleepSettingsStrings.scheduleTitle,
+                SleepSettingsStrings.scheduleTimesMustDiffer
+            )
+            return
+        }
+        let newSchedule = SleepSchedule(
+            isEnabled: current.isEnabled,
+            turnOffSleepMinute: minute,
+            turnOnSleepMinute: current.turnOnSleepMinute
+        )
+        do {
+            try scheduleManager.updateSchedule(newSchedule)
+            updateSettingsMenu()
+        } catch {
+            failureAlertPresenter(
+                SleepSettingsStrings.scheduleTitle,
+                SleepSettingsStrings.scheduleTimesMustDiffer
+            )
+        }
+    }
+
+    @objc private func selectTurnOnMinute(_ sender: NSMenuItem) {
+        guard let scheduleManager, let minute = sender.representedObject as? Int else { return }
+        let current = scheduleManager.schedule
+        guard minute != current.turnOffSleepMinute else {
+            failureAlertPresenter(
+                SleepSettingsStrings.scheduleTitle,
+                SleepSettingsStrings.scheduleTimesMustDiffer
+            )
+            return
+        }
+        let newSchedule = SleepSchedule(
+            isEnabled: current.isEnabled,
+            turnOffSleepMinute: current.turnOffSleepMinute,
+            turnOnSleepMinute: minute
+        )
+        do {
+            try scheduleManager.updateSchedule(newSchedule)
+            updateSettingsMenu()
+        } catch {
+            failureAlertPresenter(
+                SleepSettingsStrings.scheduleTitle,
+                SleepSettingsStrings.scheduleTimesMustDiffer
+            )
+        }
+    }
+
+    @objc private func toggleLoginItemAction() {
+        guard let loginItemManager else { return }
+        let isCurrentlyEnabled = loginItemManager.currentStatus() == .enabled
+        do {
+            try loginItemManager.setEnabled(!isCurrentlyEnabled)
+            updateSettingsMenu()
+        } catch {
+            failureAlertPresenter(
+                SleepSettingsStrings.loginErrorTitle,
+                SleepSettingsStrings.loginErrorMessage
+            )
+        }
+    }
+
+    @objc private func openLoginItemsAction() {
+        loginItemManager?.openLoginItemsSettings()
+    }
+
+    @objc private func permissionItemAction() {
+        guard lastPermissionStatus == .needsRepair, let permissionManager else { return }
+        permissionManager.repair { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let status):
+                self.lastPermissionStatus = status
+                self.updateSettingsMenu()
+            case .failure(let error):
+                self.lastPermissionStatus = .needsRepair
+                self.updateSettingsMenu()
+                let wasCancelled = (error as? SleepPolicyError)?.isAuthorizationCancelled == true
+                if !wasCancelled {
+                    self.failureAlertPresenter(
+                        SleepSettingsStrings.permissionErrorTitle,
+                        SleepSettingsStrings.permissionErrorMessage
+                    )
+                }
+            }
+        }
+    }
+
+    private func refreshPermission() {
+        permissionManager?.currentStatus { [weak self] status in
+            self?.lastPermissionStatus = status
+            self?.updateSettingsMenu()
+        }
     }
 
     private func render(animatePolicyTransition: Bool = false) {
@@ -253,9 +397,6 @@ final class SleepMenuController: NSObject, NSMenuDelegate, NSPopoverDelegate {
         primaryItem.title = currentTitle
         primaryItem.state = .off
         primaryItem.isEnabled = true
-
-        primaryRow.title = currentTitle
-        primaryRow.isEnabled = true
 
         switch state {
         case .policy(let policy):
@@ -364,128 +505,4 @@ final class SleepMenuController: NSObject, NSMenuDelegate, NSPopoverDelegate {
     }
 }
 
-@MainActor
-final class MenuRowView: NSControl {
-    private let titleLabel = NSTextField(labelWithString: "")
-    private let chevronImageView = NSImageView()
-    private var trackingArea: NSTrackingArea?
-    private var isHovered = false {
-        didSet { updateAppearance() }
-    }
 
-    var title: String {
-        get { titleLabel.stringValue }
-        set { titleLabel.stringValue = newValue }
-    }
-
-    var showsChevron: Bool = false {
-        didSet { chevronImageView.isHidden = !showsChevron }
-    }
-
-    var isExpanded: Bool = false {
-        didSet {
-            let symbolName = isExpanded ? "chevron.up" : "chevron.down"
-            chevronImageView.image = NSImage(
-                systemSymbolName: symbolName,
-                accessibilityDescription: nil
-            )?.withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
-        }
-    }
-
-    init(title: String, showsChevron: Bool = false) {
-        super.init(frame: .zero)
-        self.titleLabel.stringValue = title
-        self.showsChevron = showsChevron
-        setup()
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    private func setup() {
-        wantsLayer = true
-        layer?.cornerRadius = 5
-        layer?.cornerCurve = .continuous
-
-        titleLabel.font = .systemFont(ofSize: 13, weight: .regular)
-        titleLabel.textColor = .labelColor
-        titleLabel.lineBreakMode = .byTruncatingTail
-        titleLabel.isSelectable = false
-        titleLabel.isEditable = false
-        titleLabel.translatesAutoresizingMaskIntoConstraints = false
-
-        chevronImageView.image = NSImage(
-            systemSymbolName: "chevron.down",
-            accessibilityDescription: nil
-        )?.withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
-        chevronImageView.contentTintColor = .secondaryLabelColor
-        chevronImageView.isHidden = !showsChevron
-        chevronImageView.translatesAutoresizingMaskIntoConstraints = false
-
-        addSubview(titleLabel)
-        addSubview(chevronImageView)
-
-        NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 26),
-            titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-            titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: chevronImageView.leadingAnchor, constant: -8),
-            chevronImageView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
-            chevronImageView.centerYAnchor.constraint(equalTo: centerYAnchor)
-        ])
-    }
-
-    private func updateAppearance() {
-        if isHovered {
-            layer?.backgroundColor = NSColor.selectedContentBackgroundColor.cgColor
-            titleLabel.textColor = .selectedMenuItemTextColor
-            chevronImageView.contentTintColor = .selectedMenuItemTextColor
-        } else {
-            layer?.backgroundColor = NSColor.clear.cgColor
-            titleLabel.textColor = .labelColor
-            chevronImageView.contentTintColor = .secondaryLabelColor
-        }
-    }
-
-    override func resetCursorRects() {
-        super.resetCursorRects()
-        addCursorRect(bounds, cursor: .arrow)
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let trackingArea {
-            removeTrackingArea(trackingArea)
-        }
-        let area = NSTrackingArea(
-            rect: bounds,
-            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-            owner: self,
-            userInfo: nil
-        )
-        addTrackingArea(area)
-        self.trackingArea = area
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        isHovered = true
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        isHovered = false
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        guard isEnabled else { return }
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        guard isEnabled else { return }
-        let location = convert(event.locationInWindow, from: nil)
-        if bounds.contains(location) {
-            sendAction(action, to: target)
-        }
-    }
-}
