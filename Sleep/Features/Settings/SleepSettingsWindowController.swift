@@ -8,11 +8,15 @@ final class LiquidGlassPanel: NSPanel {
     override var canBecomeMain: Bool { true }
 }
 
-// MARK: - Glass background view
+// MARK: - Authentic Apple Liquid Glass view
 
 @MainActor
 final class LiquidGlassView: NSVisualEffectView {
     override var isFlipped: Bool { true }
+
+    private let specularBorder = CAGradientLayer()
+    private let borderMask = CAShapeLayer()
+    private let sheenLayer = CAGradientLayer()
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -23,16 +27,68 @@ final class LiquidGlassView: NSVisualEffectView {
     required init?(coder: NSCoder) { nil }
 
     private func setupGlass() {
-        material = .menu
+        material = .popover
         blendingMode = .behindWindow
         state = .active
         wantsLayer = true
+
         guard let layer else { return }
-        layer.cornerRadius = 14
+        layer.cornerRadius = 16
         layer.cornerCurve = .continuous
         layer.masksToBounds = true
-        layer.borderWidth = 0.5
-        layer.borderColor = NSColor(white: 1.0, alpha: 0.16).cgColor
+
+        // 1. Subtle inner sheen: delicate specular light falloff at the top
+        sheenLayer.colors = [
+            NSColor(white: 1.0, alpha: 0.08).cgColor,
+            NSColor(white: 1.0, alpha: 0.02).cgColor,
+            NSColor.clear.cgColor
+        ]
+        sheenLayer.locations = [0.0, 0.30, 1.0]
+        sheenLayer.startPoint = CGPoint(x: 0.5, y: 0.0)
+        sheenLayer.endPoint = CGPoint(x: 0.5, y: 1.0)
+        sheenLayer.cornerRadius = 16
+        sheenLayer.cornerCurve = .continuous
+        layer.insertSublayer(sheenLayer, at: 0)
+
+        // 2. Specular rim highlight: bright illuminated top edge and corners
+        specularBorder.colors = [
+            NSColor(white: 1.0, alpha: 0.42).cgColor,
+            NSColor(white: 1.0, alpha: 0.24).cgColor,
+            NSColor(white: 1.0, alpha: 0.12).cgColor,
+            NSColor(white: 1.0, alpha: 0.07).cgColor
+        ]
+        specularBorder.locations = [0.0, 0.12, 0.5, 1.0]
+        specularBorder.startPoint = CGPoint(x: 0.5, y: 0.0)
+        specularBorder.endPoint = CGPoint(x: 0.5, y: 1.0)
+
+        borderMask.fillColor = nil
+        borderMask.strokeColor = NSColor.white.cgColor
+        borderMask.lineWidth = 1.0
+        specularBorder.mask = borderMask
+
+        layer.addSublayer(specularBorder)
+    }
+
+    override func layout() {
+        super.layout()
+        guard let layer else { return }
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+
+        sheenLayer.frame = bounds
+        specularBorder.frame = bounds
+
+        let pathBounds = bounds.insetBy(dx: 0.5, dy: 0.5)
+        borderMask.frame = bounds
+        borderMask.path = CGPath(
+            roundedRect: pathBounds,
+            cornerWidth: 16,
+            cornerHeight: 16,
+            transform: nil
+        )
+
+        CATransaction.commit()
     }
 }
 
@@ -135,7 +191,7 @@ final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate 
         let contentStack = NSStackView()
         contentStack.orientation = .vertical
         contentStack.alignment = .leading
-        contentStack.spacing = 12
+        contentStack.spacing = 13
         contentStack.translatesAutoresizingMaskIntoConstraints = false
         glass.addSubview(contentStack)
 

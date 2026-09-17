@@ -19,8 +19,8 @@ final class HourTimelineView: NSView {
         let style = NSMutableParagraphStyle()
         style.alignment = .center
         return [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .medium),
-            .foregroundColor: NSColor.tertiaryLabelColor,
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 9.0, weight: .medium),
+            .foregroundColor: NSColor.secondaryLabelColor,
             .paragraphStyle: style
         ]
     }()
@@ -93,17 +93,17 @@ final class HourTimelineView: NSView {
                     fillColor = .controlAccentColor
                 }
             } else {
-                // Inactive hour: lower step (~35% height) with translucent gray (Sleep off)
+                // Inactive hour: lower step (~35% height) with translucent glass fill (Sleep off)
                 barHeight = max(barAreaHeight * 0.35, 7.0)
                 if isHovered {
-                    fillColor = NSColor.labelColor.withAlphaComponent(0.26)
+                    fillColor = NSColor(white: 1.0, alpha: 0.24)
                 } else {
-                    fillColor = NSColor.labelColor.withAlphaComponent(0.12)
+                    fillColor = NSColor(white: 1.0, alpha: 0.14)
                 }
             }
 
             let barRect = NSRect(x: barX, y: barBottom, width: barWidth, height: barHeight)
-            let path = NSBezierPath(roundedRect: barRect, xRadius: 2.0, yRadius: 2.0)
+            let path = NSBezierPath(roundedRect: barRect, xRadius: 2.5, yRadius: 2.5)
             fillColor.setFill()
             path.fill()
         }
