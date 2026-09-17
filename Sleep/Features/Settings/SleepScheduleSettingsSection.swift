@@ -8,8 +8,10 @@ final class SleepScheduleSettingsSection: NSStackView {
     private let scheduleToggle = NSSwitch()
     private let turnOffSleepPicker = NSDatePicker()
     private let turnOnSleepPicker = NSDatePicker()
-    private let saveScheduleButton = NSButton()
-    private let statusLabel = SleepSettingsSectionLayout.makeSecondaryLabel()
+    private let errorLabel = SleepSettingsSectionLayout.makeSecondaryLabel()
+
+    private var turnOffRow: NSStackView!
+    private var turnOnRow: NSStackView!
 
     init(
         scheduleManager: any SleepScheduleManaging,
@@ -20,6 +22,19 @@ final class SleepScheduleSettingsSection: NSStackView {
 
         super.init(frame: .zero)
         configureControls()
+
+        turnOffRow = SleepSettingsSectionLayout.makeTimeRow(
+            title: SleepSettingsStrings.turnOffSleepAt,
+            picker: turnOffSleepPicker
+        )
+        turnOnRow = SleepSettingsSectionLayout.makeTimeRow(
+            title: SleepSettingsStrings.turnOnSleepAt,
+            picker: turnOnSleepPicker
+        )
+
+        errorLabel.textColor = .systemRed
+        errorLabel.isHidden = true
+
         SleepSettingsSectionLayout.configureSection(
             self,
             title: SleepSettingsStrings.scheduleTitle,
@@ -28,16 +43,9 @@ final class SleepScheduleSettingsSection: NSStackView {
                     toggle: scheduleToggle,
                     title: SleepSettingsStrings.enableSchedule
                 ),
-                SleepSettingsSectionLayout.makeTimeRow(
-                    title: SleepSettingsStrings.turnOffSleepAt,
-                    picker: turnOffSleepPicker
-                ),
-                SleepSettingsSectionLayout.makeTimeRow(
-                    title: SleepSettingsStrings.turnOnSleepAt,
-                    picker: turnOnSleepPicker
-                ),
-                statusLabel,
-                saveScheduleButton
+                turnOffRow,
+                turnOnRow,
+                errorLabel
             ]
         )
     }
@@ -52,7 +60,8 @@ final class SleepScheduleSettingsSection: NSStackView {
         scheduleToggle.state = schedule.isEnabled ? .on : .off
         turnOffSleepPicker.dateValue = date(forMinute: schedule.turnOffSleepMinute)
         turnOnSleepPicker.dateValue = date(forMinute: schedule.turnOnSleepMinute)
-        updateControls(showSavedMessage: false)
+        updateVisibility()
+        errorLabel.isHidden = true
     }
 
     private func configureControls() {
@@ -66,56 +75,34 @@ final class SleepScheduleSettingsSection: NSStackView {
             picker.action = #selector(scheduleFieldsChanged)
             picker.widthAnchor.constraint(greaterThanOrEqualToConstant: 112).isActive = true
         }
-
-        saveScheduleButton.title = SleepSettingsStrings.saveSchedule
-        saveScheduleButton.bezelStyle = .rounded
-        saveScheduleButton.target = self
-        saveScheduleButton.action = #selector(saveSchedule)
     }
 
-    private func updateControls(showSavedMessage: Bool) {
+    private func updateVisibility() {
         let scheduleEnabled = scheduleToggle.state == .on
-        let timesMatch = selectedTurnOffSleepMinute == selectedTurnOnSleepMinute
-        turnOffSleepPicker.isEnabled = scheduleEnabled
-        turnOnSleepPicker.isEnabled = scheduleEnabled
-        saveScheduleButton.isEnabled = !timesMatch
-
-        if timesMatch {
-            statusLabel.stringValue = SleepSettingsStrings.scheduleTimesMustDiffer
-            statusLabel.textColor = .systemRed
-        } else if showSavedMessage {
-            statusLabel.stringValue =
-                scheduleEnabled
-                ? SleepSettingsStrings.scheduleSaved
-                : SleepSettingsStrings.scheduleDisabled
-            statusLabel.textColor = .secondaryLabelColor
-        } else {
-            statusLabel.stringValue =
-                scheduleEnabled
-                ? SleepSettingsStrings.scheduleDescription
-                : SleepSettingsStrings.scheduleDisabled
-            statusLabel.textColor = .secondaryLabelColor
-        }
+        turnOffRow.isHidden = !scheduleEnabled
+        turnOnRow.isHidden = !scheduleEnabled
     }
 
     @objc private func scheduleFieldsChanged() {
-        updateControls(showSavedMessage: false)
+        updateVisibility()
+        saveIfValid()
     }
 
-    @objc private func saveSchedule() {
+    private func saveIfValid() {
+        let timesMatch = selectedTurnOffSleepMinute == selectedTurnOnSleepMinute
+        if timesMatch {
+            errorLabel.stringValue = SleepSettingsStrings.scheduleTimesMustDiffer
+            errorLabel.isHidden = false
+            return
+        }
+        errorLabel.isHidden = true
+
         let schedule = SleepSchedule(
             isEnabled: scheduleToggle.state == .on,
             turnOffSleepMinute: selectedTurnOffSleepMinute,
             turnOnSleepMinute: selectedTurnOnSleepMinute
         )
-
-        do {
-            try scheduleManager.updateSchedule(schedule)
-            updateControls(showSavedMessage: true)
-        } catch {
-            statusLabel.stringValue = SleepSettingsStrings.scheduleTimesMustDiffer
-            statusLabel.textColor = .systemRed
-        }
+        try? scheduleManager.updateSchedule(schedule)
     }
 
     private var selectedTurnOffSleepMinute: Int {

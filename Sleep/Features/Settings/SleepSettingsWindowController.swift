@@ -48,14 +48,15 @@ final class SleepSettingsWindowController: NSWindowController {
 
     private static func makeWindow() -> NSWindow {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 440, height: 510),
-            styleMask: [.titled, .closable, .miniaturizable],
+            contentRect: NSRect(x: 0, y: 0, width: 380, height: 300),
+            styleMask: [.closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
-        window.title = SleepSettingsStrings.title
         window.isReleasedWhenClosed = false
         window.center()
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
         return window
     }
 
@@ -68,7 +69,7 @@ final class SleepSettingsWindowController: NSWindowController {
         let contentStack = NSStackView()
         contentStack.orientation = .vertical
         contentStack.alignment = .leading
-        contentStack.spacing = 18
+        contentStack.spacing = 20
         contentStack.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(contentStack)
 
@@ -86,8 +87,8 @@ final class SleepSettingsWindowController: NSWindowController {
         NSLayoutConstraint.activate([
             contentStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 22),
             contentStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -22),
-            contentStack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 20),
-            contentStack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -20)
+            contentStack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 28),
+            contentStack.bottomAnchor.constraint(lessThanOrEqualTo: contentView.bottomAnchor, constant: -20)
         ])
     }
 }

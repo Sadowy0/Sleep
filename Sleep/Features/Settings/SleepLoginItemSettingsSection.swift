@@ -6,7 +6,7 @@ final class SleepLoginItemSettingsSection: NSStackView {
     private let errorPresenter: any SleepSettingsErrorPresenting
 
     private let loginToggle = NSSwitch()
-    private let statusLabel = SleepSettingsSectionLayout.makeSecondaryLabel()
+    private let approvalLabel = SleepSettingsSectionLayout.makeSecondaryLabel()
     private let openLoginItemsButton = NSButton()
 
     init(
@@ -26,7 +26,7 @@ final class SleepLoginItemSettingsSection: NSStackView {
                     toggle: loginToggle,
                     title: SleepSettingsStrings.loginDescription
                 ),
-                statusLabel,
+                approvalLabel,
                 openLoginItemsButton
             ]
         )
@@ -41,18 +41,17 @@ final class SleepLoginItemSettingsSection: NSStackView {
         switch loginItemManager.currentStatus() {
         case .enabled:
             loginToggle.state = .on
-            statusLabel.stringValue = SleepSettingsStrings.loginEnabled
-            statusLabel.textColor = .secondaryLabelColor
+            approvalLabel.isHidden = true
             openLoginItemsButton.isHidden = true
         case .notRegistered:
             loginToggle.state = .off
-            statusLabel.stringValue = SleepSettingsStrings.loginDisabled
-            statusLabel.textColor = .secondaryLabelColor
+            approvalLabel.isHidden = true
             openLoginItemsButton.isHidden = true
         case .requiresApproval:
             loginToggle.state = .on
-            statusLabel.stringValue = SleepSettingsStrings.loginNeedsApproval
-            statusLabel.textColor = .systemOrange
+            approvalLabel.stringValue = SleepSettingsStrings.loginNeedsApproval
+            approvalLabel.textColor = .systemOrange
+            approvalLabel.isHidden = false
             openLoginItemsButton.isHidden = false
         }
     }
@@ -60,6 +59,8 @@ final class SleepLoginItemSettingsSection: NSStackView {
     private func configureControls() {
         loginToggle.target = self
         loginToggle.action = #selector(loginItemChanged)
+
+        approvalLabel.isHidden = true
 
         openLoginItemsButton.title = SleepSettingsStrings.openLoginItems
         openLoginItemsButton.bezelStyle = .rounded

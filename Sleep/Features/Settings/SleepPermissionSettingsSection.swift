@@ -5,7 +5,8 @@ final class SleepPermissionSettingsSection: NSStackView {
     private let permissionManager: any SystemSleepPermissionManaging
     private let errorPresenter: any SleepSettingsErrorPresenting
 
-    private let statusLabel = SleepSettingsSectionLayout.makeSecondaryLabel()
+    private let readyLabel = SleepSettingsSectionLayout.makeSecondaryLabel()
+    private let needsRepairLabel = SleepSettingsSectionLayout.makeSecondaryLabel()
     private let repairPermissionButton = NSButton()
     private var requestGeneration = 0
 
@@ -21,7 +22,7 @@ final class SleepPermissionSettingsSection: NSStackView {
         SleepSettingsSectionLayout.configureSection(
             self,
             title: SleepSettingsStrings.permissionTitle,
-            views: [statusLabel, repairPermissionButton]
+            views: [readyLabel, needsRepairLabel, repairPermissionButton]
         )
     }
 
@@ -35,9 +36,18 @@ final class SleepPermissionSettingsSection: NSStackView {
     }
 
     private func configureControls() {
+        readyLabel.stringValue = SleepSettingsStrings.permissionReady
+        readyLabel.textColor = .systemGreen
+        readyLabel.isHidden = true
+
+        needsRepairLabel.stringValue = SleepSettingsStrings.permissionNeedsRepair
+        needsRepairLabel.textColor = .systemOrange
+        needsRepairLabel.isHidden = true
+
         repairPermissionButton.title = SleepSettingsStrings.repairPermission
         repairPermissionButton.bezelStyle = .rounded
         repairPermissionButton.isEnabled = false
+        repairPermissionButton.isHidden = true
         repairPermissionButton.target = self
         repairPermissionButton.action = #selector(repairPermission)
     }
@@ -54,20 +64,21 @@ final class SleepPermissionSettingsSection: NSStackView {
     }
 
     private func displayCheckingState() {
-        statusLabel.stringValue = SleepSettingsStrings.permissionChecking
-        statusLabel.textColor = .secondaryLabelColor
-        repairPermissionButton.isEnabled = false
+        readyLabel.isHidden = true
+        needsRepairLabel.isHidden = true
+        repairPermissionButton.isHidden = true
     }
 
     private func display(_ status: SystemSleepPermissionStatus) {
         switch status {
         case .ready:
-            statusLabel.stringValue = SleepSettingsStrings.permissionReady
-            statusLabel.textColor = .secondaryLabelColor
-            repairPermissionButton.isEnabled = false
+            readyLabel.isHidden = false
+            needsRepairLabel.isHidden = true
+            repairPermissionButton.isHidden = true
         case .needsRepair:
-            statusLabel.stringValue = SleepSettingsStrings.permissionNeedsRepair
-            statusLabel.textColor = .systemOrange
+            readyLabel.isHidden = true
+            needsRepairLabel.isHidden = false
+            repairPermissionButton.isHidden = false
             repairPermissionButton.isEnabled = true
         }
     }
