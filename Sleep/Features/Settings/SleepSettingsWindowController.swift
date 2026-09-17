@@ -91,6 +91,8 @@ final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate 
         window.backgroundColor = .clear
         window.isOpaque = false
         window.hasShadow = true
+        window.level = .popUpMenu
+        window.collectionBehavior = [.transient, .ignoresCycle, .moveToActiveSpace]
         return window
     }
 
