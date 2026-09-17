@@ -45,9 +45,7 @@ final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate 
         permissionSection.reload()
 
         if let window, let buttonWindow = button.window {
-            // Convert button frame to screen coordinates
             let buttonScreenFrame = buttonWindow.convertToScreen(button.frame)
-            // Fit window on screen: right-align with button, just below the menu bar
             let screen = buttonWindow.screen ?? NSScreen.main
             let screenFrame = screen?.visibleFrame ?? buttonScreenFrame
             let windowWidth = window.frame.width
@@ -62,37 +60,51 @@ final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate 
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    private static func makeWindow() -> NSWindow {
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 270, height: 200),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-            backing: .buffered,
-            defer: false
-        )
-        window.isReleasedWhenClosed = false
-        window.titleVisibility = .hidden
-        window.titlebarAppearsTransparent = true
-        return window
-    }
-
     // MARK: - NSWindowDelegate
 
     func windowDidResignKey(_ notification: Notification) {
         window?.close()
     }
 
+    // MARK: - Private
+
+    private static func makeWindow() -> NSWindow {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 270, height: 200),
+            // No .closable / .miniaturizable → no traffic-light buttons
+            styleMask: [.titled, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        // Transparent backing so NSVisualEffectView shows through
+        window.backgroundColor = .clear
+        window.isOpaque = false
+        window.hasShadow = true
+        return window
+    }
+
     private func buildWindowContents() {
         guard let window else { return }
 
-        let contentView = NSView()
-        window.contentView = contentView
+        // Liquid-glass background: blurred, frosted material
+        let glass = NSVisualEffectView()
+        glass.material = .popover          // frosted translucent glass
+        glass.blendingMode = .behindWindow // blurs whatever is behind the window
+        glass.state = .active
+        glass.wantsLayer = true
+        glass.layer?.cornerRadius = 12
+        glass.layer?.masksToBounds = true
+        window.contentView = glass
 
         let contentStack = NSStackView()
         contentStack.orientation = .vertical
         contentStack.alignment = .leading
         contentStack.spacing = 20
         contentStack.translatesAutoresizingMaskIntoConstraints = false
-        contentView.addSubview(contentStack)
+        glass.addSubview(contentStack)
 
         let sections: [NSStackView] = [scheduleSection, loginItemSection, permissionSection]
         for (index, section) in sections.enumerated() {
@@ -106,16 +118,16 @@ final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate 
         }
 
         let hPad: CGFloat = 20
-        let vPad: CGFloat = 24
+        let vPad: CGFloat = 20
         NSLayoutConstraint.activate([
-            contentStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: hPad),
-            contentStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -hPad),
-            contentStack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: vPad),
-            contentStack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -vPad)
+            contentStack.leadingAnchor.constraint(equalTo: glass.leadingAnchor, constant: hPad),
+            contentStack.trailingAnchor.constraint(equalTo: glass.trailingAnchor, constant: -hPad),
+            contentStack.topAnchor.constraint(equalTo: glass.topAnchor, constant: vPad),
+            contentStack.bottomAnchor.constraint(equalTo: glass.bottomAnchor, constant: -vPad)
         ])
 
-        // Resize window height to exactly fit the content
-        contentView.layoutSubtreeIfNeeded()
-        window.setContentSize(contentView.fittingSize)
+        // Size window precisely to content
+        glass.layoutSubtreeIfNeeded()
+        window.setContentSize(glass.fittingSize)
     }
 }
