@@ -38,9 +38,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuController = SleepMenuController(
             statusItem: item,
             sleepController: sleepPolicyController,
+            settingsMenu: settingsWindowController?.settingsMenu,
             showSettings: { [weak self] in
-                guard let button = self?.statusItem?.button else { return }
-                self?.settingsWindowController?.showSettings(anchoredTo: button)
+                self?.settingsWindowController?.reload()
             }
         )
         if !Self.isRunningUnitTests {

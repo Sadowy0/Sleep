@@ -224,9 +224,7 @@ final class SleepScheduleSettingsSection: NSStackView {
         let schedule = scheduleManager.schedule
         scheduleToggle.state = schedule.isEnabled ? .on : .off
         timelineView.activeHours = schedule.activeHours
-        let targetHeight: CGFloat = schedule.isEnabled ? Self.timelineTotalHeight : 0.0
-        timelineHeightConstraint.constant = targetHeight
-        timelineView.alphaValue = schedule.isEnabled ? 1.0 : 0.0
+        timelineView.alphaValue = schedule.isEnabled ? 1.0 : 0.35
     }
 
     private func configureControls() {
@@ -234,7 +232,16 @@ final class SleepScheduleSettingsSection: NSStackView {
         scheduleToggle.action = #selector(scheduleToggleChanged)
 
         timelineView.onScheduleChange = { [weak self] updatedHours in
-            self?.saveSchedule(updatedHours)
+            guard let self else { return }
+            if self.scheduleToggle.state == .off {
+                self.scheduleToggle.state = .on
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0.20
+                    context.allowsImplicitAnimation = true
+                    self.timelineView.animator().alphaValue = 1.0
+                }
+            }
+            self.saveSchedule(updatedHours)
         }
     }
 
@@ -255,7 +262,7 @@ final class SleepScheduleSettingsSection: NSStackView {
         addArrangedSubview(headerRow)
         headerRow.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
 
-        // Masked clipping container for fluid height animation
+        // Masked clipping container for timeline
         timelineContainer.wantsLayer = true
         timelineContainer.layer?.masksToBounds = true
         timelineContainer.translatesAutoresizingMaskIntoConstraints = false
@@ -276,23 +283,22 @@ final class SleepScheduleSettingsSection: NSStackView {
         ])
 
         let isEnabled = scheduleManager.schedule.isEnabled
-        let initialHeight: CGFloat = isEnabled ? Self.timelineTotalHeight : 0.0
-        timelineHeightConstraint = timelineContainer.heightAnchor.constraint(equalToConstant: initialHeight)
+        timelineHeightConstraint = timelineContainer.heightAnchor.constraint(equalToConstant: Self.timelineTotalHeight)
         timelineHeightConstraint.isActive = true
 
-        timelineView.alphaValue = isEnabled ? 1.0 : 0.0
+        timelineView.alphaValue = isEnabled ? 1.0 : 0.35
     }
 
     @objc private func scheduleToggleChanged() {
         let isEnabled = scheduleToggle.state == .on
         saveSchedule(timelineView.activeHours)
-        if let onRequestAnimatedToggle {
-            onRequestAnimatedToggle(isEnabled)
-        } else {
-            timelineHeightConstraint.constant = isEnabled ? Self.timelineTotalHeight : 0.0
-            timelineView.alphaValue = isEnabled ? 1.0 : 0.0
-            onLayoutChange?()
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.20
+            context.allowsImplicitAnimation = true
+            timelineView.animator().alphaValue = isEnabled ? 1.0 : 0.35
         }
+        onRequestAnimatedToggle?(isEnabled)
+        onLayoutChange?()
     }
 
     private func saveSchedule(_ hours: Set<Int>) {

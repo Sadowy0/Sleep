@@ -19,6 +19,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
     private let iconPresenter: any SleepStatusPresenting
     private let failureAlertPresenter: @MainActor (String, String) -> Void
     private let showSettings: @MainActor () -> Void
+    private let settingsMenu: NSMenu?
     private let menu = NSMenu()
     private let primaryItem = NSMenuItem()
     private let settingsItem = NSMenuItem()
@@ -36,6 +37,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
     init(
         statusItem: NSStatusItem,
         sleepController: any SleepPolicyControlling,
+        settingsMenu: NSMenu? = nil,
         iconPresenter: (any SleepStatusPresenting)? = nil,
         showSettings: @escaping @MainActor () -> Void = {},
         failureAlertPresenter: @escaping @MainActor (String, String) -> Void =
@@ -43,6 +45,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
     ) {
         self.statusItem = statusItem
         self.sleepController = sleepController
+        self.settingsMenu = settingsMenu
         self.iconPresenter = iconPresenter ?? SleepStatusIconPresenter(button: statusItem.button)
         self.showSettings = showSettings
         self.failureAlertPresenter = failureAlertPresenter
@@ -158,6 +161,9 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
             settingsItem.title = SleepModeStrings.settings
             settingsItem.target = self
             settingsItem.action = #selector(showSettingsView)
+            if let settingsMenu {
+                settingsItem.submenu = settingsMenu
+            }
             menu.addItem(settingsItem)
             renderedMenuPresentation = .main
             render()
