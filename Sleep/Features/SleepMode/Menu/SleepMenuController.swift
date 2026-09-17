@@ -45,12 +45,23 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
         refreshPolicy()
     }
 
+    private var effectivePolicy: SleepPolicy {
+        switch state {
+        case .policy(let policy):
+            policy
+        case .changing(let policy):
+            policy
+        case .loading, .unavailable:
+            lastVerifiedPolicy ?? .allowSystemSleep
+        }
+    }
+
     func performPrimaryAction() {
         switch state {
         case .policy(let policy):
             changePolicy(to: policy.toggled)
         case .unavailable:
-            refreshPolicy()
+            changePolicy(to: effectivePolicy.toggled)
         case .loading, .changing:
             return
         }
@@ -81,22 +92,16 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
     }
 
     private func render(animatePolicyTransition: Bool = false) {
+        primaryItem.title = title(for: effectivePolicy)
+        primaryItem.state = .off
+        primaryItem.isEnabled = true
 
         switch state {
         case .policy(let policy):
-            primaryItem.title = title(for: policy)
-            primaryItem.state = .off
-            primaryItem.isEnabled = true
             displayVerifiedPolicy(policy, animate: animatePolicyTransition)
         case .loading, .changing:
-            primaryItem.title = SleepModeStrings.checking
-            primaryItem.state = .off
-            primaryItem.isEnabled = false
             displayUnverifiedStatus(SleepModeStrings.checking)
         case .unavailable:
-            primaryItem.title = SleepModeStrings.retry
-            primaryItem.state = .off
-            primaryItem.isEnabled = true
             displayUnverifiedStatus(SleepModeStrings.operationFailedTitle)
         }
     }

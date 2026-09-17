@@ -101,7 +101,7 @@ final class SleepMenuControllerTests: XCTestCase {
 
         XCTAssertEqual(sleepController.currentPolicyValue, .allowSystemSleep)
         XCTAssertEqual(sleepController.setRequests, [.preventSystemSleep])
-        XCTAssertEqual(statusItem.menu?.items.first?.title, SleepModeStrings.retry)
+        XCTAssertEqual(statusItem.menu?.items.first?.title, SleepModeStrings.turnOffSleep)
         XCTAssertEqual(presenter.lastDisplay?.policy, .allowSystemSleep)
         XCTAssertFalse(presenter.lastDisplay?.animate ?? true)
         XCTAssertEqual(alerts.count, 1)
@@ -125,8 +125,27 @@ final class SleepMenuControllerTests: XCTestCase {
 
         controller.performPrimaryAction()
 
-        XCTAssertEqual(statusItem.menu?.items.first?.title, SleepModeStrings.retry)
+        XCTAssertEqual(statusItem.menu?.items.first?.title, SleepModeStrings.turnOffSleep)
         XCTAssertTrue(alerts.isEmpty)
+    }
+
+    func testPrimaryMenuItemHasOnlyTwoTitlesEver() {
+        let statusItem = makeStatusItem()
+        defer { NSStatusBar.system.removeStatusItem(statusItem) }
+
+        let sleepController = SleepPolicyControllerSpy(currentPolicy: .allowSystemSleep)
+        let controller = SleepMenuController(
+            statusItem: statusItem,
+            sleepController: sleepController,
+            iconPresenter: SleepStatusPresenterSpy(),
+            failureAlertPresenter: { _, _ in }
+        )
+
+        let allowedTitles = [SleepModeStrings.turnOffSleep, SleepModeStrings.turnOnSleep]
+        XCTAssertTrue(allowedTitles.contains(statusItem.menu?.items.first?.title ?? ""))
+
+        controller.performPrimaryAction()
+        XCTAssertTrue(allowedTitles.contains(statusItem.menu?.items.first?.title ?? ""))
     }
 
     func testOpeningMenuReadsCurrentPolicyWithoutWritingIt() {
