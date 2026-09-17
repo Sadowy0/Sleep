@@ -35,6 +35,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
     private var pendingRightClickMenuOpen = false
     private var pendingSettingsMenuOpen = false
     private var menuIsOpen = false
+    private var heartbeatTimer: Timer?
 
     init(
         statusItem: NSStatusItem,
@@ -58,12 +59,8 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
         configureQuitItem()
         rebuildMenu(for: .main)
         setupClickMonitors()
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(handlePolicyDidChangeNotification(_:)),
-            name: .sleepPolicyDidChange,
-            object: nil
-        )
+        setupSystemObservers()
+        startHeartbeat()
         render()
         refreshPolicy()
     }
@@ -75,8 +72,10 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
         quitItem.keyEquivalent = ""
     }
 
-    deinit {
-        NotificationCenter.default.removeObserver(self, name: .sleepPolicyDidChange, object: nil)
+    isolated deinit {
+        heartbeatTimer?.invalidate()
+        NotificationCenter.default.removeObserver(self)
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
         if let rightClickMonitor = monitorHolder.rightClickMonitor {
             NSEvent.removeMonitor(rightClickMonitor)
         }
@@ -290,6 +289,47 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
         NSApp.terminate(nil)
     }
 
+    private func setupSystemObservers() {
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handlePolicyDidChangeNotification(_:)),
+            name: .sleepPolicyDidChange,
+            object: nil
+        )
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(handleSystemWakeNotification(_:)),
+            name: NSWorkspace.didWakeNotification,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleScreenParametersChangedNotification(_:)),
+            name: NSApplication.didChangeScreenParametersNotification,
+            object: nil
+        )
+    }
+
+    private func startHeartbeat() {
+        heartbeatTimer?.invalidate()
+        let timer = Timer(timeInterval: 15.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.refreshPolicy(silently: true)
+            }
+        }
+        timer.tolerance = 5.0
+        heartbeatTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    @objc private func handleSystemWakeNotification(_ notification: Notification) {
+        refreshPolicy(silently: true)
+    }
+
+    @objc private func handleScreenParametersChangedNotification(_ notification: Notification) {
+        refreshPolicy(silently: true)
+    }
+
     @objc private func handlePolicyDidChangeNotification(_ notification: Notification) {
         guard let policy = notification.object as? SleepPolicy else { return }
         if case .changing = state { return }
@@ -334,25 +374,31 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
         }
     }
 
-    private func refreshPolicy() {
+    func refreshPolicy(silently: Bool = false) {
         if case .changing = state {
             return
         }
 
         requestGeneration &+= 1
         let generation = requestGeneration
-        state = .loading
-        render()
+        if !silently || state == .loading || state == .unavailable {
+            state = .loading
+            render()
+        }
 
         sleepController.currentPolicy { [weak self] result in
             guard let self, self.requestGeneration == generation else { return }
             switch result {
             case .success(let policy):
+                let policyChanged = (self.effectivePolicy != policy)
                 self.state = .policy(policy)
+                if policyChanged || !silently {
+                    self.render(animatePolicyTransition: policyChanged)
+                }
             case .failure:
                 self.state = .unavailable
+                self.render()
             }
-            self.render()
         }
     }
 

@@ -50,7 +50,7 @@ final class SleepStatusIconPresenter: SleepStatusPresenting {
         button.setAccessibilityValue(statusDescription)
 
         let previousPolicy = displayedPolicy
-        guard previousPolicy != policy else {
+        if previousPolicy == policy, button.image != nil {
             return
         }
 
