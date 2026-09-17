@@ -1,10 +1,10 @@
 import Cocoa
 
 @MainActor
-final class SleepSettingsWindowController: NSObject {
-    let scheduleSection: SleepScheduleSettingsSection
-    let loginItemSection: SleepLoginItemSettingsSection
-    let permissionSection: SleepPermissionSettingsSection
+final class SleepSettingsWindowController: NSWindowController {
+    private let scheduleSection: SleepScheduleSettingsSection
+    private let loginItemSection: SleepLoginItemSettingsSection
+    private let permissionSection: SleepPermissionSettingsSection
 
     init(
         scheduleManager: any SleepScheduleManaging,
@@ -12,7 +12,9 @@ final class SleepSettingsWindowController: NSObject {
         permissionManager: any SystemSleepPermissionManaging,
         calendar: Calendar = .autoupdatingCurrent
     ) {
-        let errorPresenter = SleepSettingsErrorPresenter()
+        let settingsWindow = Self.makeWindow()
+        let errorPresenter = SleepSettingsErrorPresenter(window: settingsWindow)
+
         scheduleSection = SleepScheduleSettingsSection(
             scheduleManager: scheduleManager,
             calendar: calendar
@@ -26,21 +28,49 @@ final class SleepSettingsWindowController: NSObject {
             errorPresenter: errorPresenter
         )
 
-        super.init()
+        super.init(window: settingsWindow)
+        buildWindowContents()
     }
 
-    func reload() {
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    func showSettings() {
         scheduleSection.reload()
         loginItemSection.reload()
         permissionSection.reload()
+        showWindow(nil)
+        window?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
     }
 
-    func makeSettingsView() -> NSView {
+    private static func makeWindow() -> NSWindow {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 440, height: 510),
+            styleMask: [.titled, .closable, .miniaturizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = SleepSettingsStrings.title
+        window.isReleasedWhenClosed = false
+        window.center()
+        return window
+    }
+
+    private func buildWindowContents() {
+        guard let window else { return }
+
+        let contentView = NSView()
+        window.contentView = contentView
+
         let contentStack = NSStackView()
         contentStack.orientation = .vertical
         contentStack.alignment = .leading
-        contentStack.spacing = 16
+        contentStack.spacing = 18
         contentStack.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(contentStack)
 
         let sections: [NSStackView] = [scheduleSection, loginItemSection, permissionSection]
         for (index, section) in sections.enumerated() {
@@ -53,6 +83,11 @@ final class SleepSettingsWindowController: NSObject {
             }
         }
 
-        return contentStack
+        NSLayoutConstraint.activate([
+            contentStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 22),
+            contentStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -22),
+            contentStack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 20),
+            contentStack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -20)
+        ])
     }
 }
