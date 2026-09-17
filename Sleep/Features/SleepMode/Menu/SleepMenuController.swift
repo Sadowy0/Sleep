@@ -77,7 +77,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
         guard menu === self.menu else { return }
         pendingRightClickMenuOpen = false
         menuIsOpen = true
-        statusItem.button?.isHighlighted = true
+        statusItem.button?.highlight(true)
         if menuPresentation == .quit {
             rebuildMenu(for: .quit)
             return
@@ -101,8 +101,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
         pendingMainMenuOpen = false
         pendingRightClickMenuOpen = false
         menuIsOpen = false
-        statusItem.button?.isHighlighted = false
-        statusItem.button?.needsDisplay = true
+        statusItem.button?.highlight(false)
         if let reopenPresentation {
             menuPresentation = reopenPresentation
             rebuildMenu(for: reopenPresentation)
@@ -172,7 +171,6 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
             menu.update()
             return
         }
-        rebuildMenu(for: presentation)
         statusItem.button?.performClick(nil)
     }
 
@@ -219,7 +217,6 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
 
     private func currentEventIsLeftClickOnStatusItem() -> Bool {
         guard let event = NSApp.currentEvent,
-              !event.modifierFlags.contains(.control),
               event.type == .leftMouseDown || event.type == .leftMouseUp else {
             return false
         }
