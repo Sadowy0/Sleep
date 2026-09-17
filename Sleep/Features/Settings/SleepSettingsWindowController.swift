@@ -53,6 +53,15 @@ final class SleepSettingsWindowController: NSObject {
         )
 
         super.init()
+
+        scheduleSection.onLayoutChange = { [weak self] in
+            guard let self else { return }
+            self.updateScheduleWrapperFrame()
+            if let menu = self.scheduleItem.menu {
+                menu.itemChanged(self.scheduleItem)
+                menu.update()
+            }
+        }
     }
 
     // MARK: - Public
@@ -61,6 +70,21 @@ final class SleepSettingsWindowController: NSObject {
         scheduleSection.reload()
         loginItemSection.reload()
         permissionSection.reload()
+        updateScheduleWrapperFrame()
+    }
+
+    private func updateScheduleWrapperFrame() {
+        let oldHeight = scheduleWrapper.frame.height
+        scheduleWrapper.layoutSubtreeIfNeeded()
+        let newSize = scheduleWrapper.fittingSize
+        scheduleWrapper.frame = NSRect(origin: .zero, size: newSize)
+        let diffHeight = newSize.height - oldHeight
+        if diffHeight != 0, let window = scheduleWrapper.window {
+            var windowFrame = window.frame
+            windowFrame.origin.y -= diffHeight
+            windowFrame.size.height += diffHeight
+            window.setFrame(windowFrame, display: true, animate: false)
+        }
     }
 
     /// Populates the status item's menu with the settings items.

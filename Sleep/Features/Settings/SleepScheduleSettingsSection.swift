@@ -65,7 +65,11 @@ final class HourTimelineView: NSView {
         super.draw(dirtyRect)
 
         let totalHours = 24
-        let slotWidth = bounds.width / CGFloat(totalHours)
+        let hPadding: CGFloat = 4.0
+        let availableWidth = bounds.width - (2.0 * hPadding)
+        guard availableWidth > 0 else { return }
+
+        let slotWidth = availableWidth / CGFloat(totalHours)
         guard slotWidth > 0 else { return }
 
         let labelHeight: CGFloat = 12
@@ -76,7 +80,7 @@ final class HourTimelineView: NSView {
 
         // Draw 24 hour step bars
         for hour in 0..<totalHours {
-            let slotX = bounds.minX + CGFloat(hour) * slotWidth
+            let slotX = bounds.minX + hPadding + CGFloat(hour) * slotWidth
             let barX = slotX + (slotWidth - barWidth) / 2.0
             let isActive = activeHours.contains(hour)
             let isHovered = (hour == hoveredHour)
@@ -111,9 +115,14 @@ final class HourTimelineView: NSView {
         // Draw milestone hour labels: 00, 06, 12, 18, 23
         for hour in Self.milestones {
             let str = String(format: "%02d", hour)
-            let slotX = bounds.minX + CGFloat(hour) * slotWidth
-            let labelWidth: CGFloat = 20
-            let labelX = slotX + (slotWidth - labelWidth) / 2.0
+            let slotX = bounds.minX + hPadding + CGFloat(hour) * slotWidth
+            let barCenterX = slotX + (slotWidth / 2.0)
+            let strSize = str.size(withAttributes: Self.textAttrs)
+            let labelWidth = ceil(strSize.width) + 2.0
+            let idealLabelX = barCenterX - (labelWidth / 2.0)
+            let minAllowedX = bounds.minX + 1.0
+            let maxAllowedX = bounds.maxX - labelWidth - 1.0
+            let labelX = max(minAllowedX, min(idealLabelX, maxAllowedX))
             let labelRect = NSRect(x: labelX, y: bounds.minY, width: labelWidth, height: labelHeight)
             str.draw(in: labelRect, withAttributes: Self.textAttrs)
         }
@@ -158,9 +167,13 @@ final class HourTimelineView: NSView {
 
     private func hourIndex(at point: NSPoint) -> Int? {
         guard bounds.contains(point) else { return nil }
-        let slotWidth = bounds.width / 24.0
-        guard slotWidth > 0 else { return nil }
-        let index = Int(point.x / slotWidth)
+        let hPadding: CGFloat = 4.0
+        let availableWidth = bounds.width - (2.0 * hPadding)
+        guard availableWidth > 0 else { return nil }
+        let relX = point.x - (bounds.minX + hPadding)
+        if relX < 0 { return 0 }
+        let slotWidth = availableWidth / 24.0
+        let index = Int(relX / slotWidth)
         return min(max(index, 0), 23)
     }
 
@@ -224,7 +237,10 @@ final class SleepScheduleSettingsSection: NSStackView {
         let schedule = scheduleManager.schedule
         scheduleToggle.state = schedule.isEnabled ? .on : .off
         timelineView.activeHours = schedule.activeHours
-        timelineView.alphaValue = schedule.isEnabled ? 1.0 : 0.35
+        let isEnabled = schedule.isEnabled
+        timelineContainer.isHidden = !isEnabled
+        timelineHeightConstraint.constant = isEnabled ? Self.timelineTotalHeight : 0.0
+        timelineView.alphaValue = isEnabled ? 1.0 : 0.0
     }
 
     private func configureControls() {
@@ -235,11 +251,10 @@ final class SleepScheduleSettingsSection: NSStackView {
             guard let self else { return }
             if self.scheduleToggle.state == .off {
                 self.scheduleToggle.state = .on
-                NSAnimationContext.runAnimationGroup { context in
-                    context.duration = 0.20
-                    context.allowsImplicitAnimation = true
-                    self.timelineView.animator().alphaValue = 1.0
-                }
+                self.timelineContainer.isHidden = false
+                self.timelineHeightConstraint.constant = Self.timelineTotalHeight
+                self.timelineView.alphaValue = 1.0
+                self.onLayoutChange?()
             }
             self.saveSchedule(updatedHours)
         }
@@ -283,20 +298,21 @@ final class SleepScheduleSettingsSection: NSStackView {
         ])
 
         let isEnabled = scheduleManager.schedule.isEnabled
-        timelineHeightConstraint = timelineContainer.heightAnchor.constraint(equalToConstant: Self.timelineTotalHeight)
+        timelineContainer.isHidden = !isEnabled
+        timelineHeightConstraint = timelineContainer.heightAnchor.constraint(
+            equalToConstant: isEnabled ? Self.timelineTotalHeight : 0.0
+        )
         timelineHeightConstraint.isActive = true
 
-        timelineView.alphaValue = isEnabled ? 1.0 : 0.35
+        timelineView.alphaValue = isEnabled ? 1.0 : 0.0
     }
 
     @objc private func scheduleToggleChanged() {
         let isEnabled = scheduleToggle.state == .on
         saveSchedule(timelineView.activeHours)
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.20
-            context.allowsImplicitAnimation = true
-            timelineView.animator().alphaValue = isEnabled ? 1.0 : 0.35
-        }
+        timelineContainer.isHidden = !isEnabled
+        timelineHeightConstraint.constant = isEnabled ? Self.timelineTotalHeight : 0.0
+        timelineView.alphaValue = isEnabled ? 1.0 : 0.0
         onRequestAnimatedToggle?(isEnabled)
         onLayoutChange?()
     }
