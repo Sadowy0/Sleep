@@ -1,79 +1,68 @@
 import Foundation
 
-/// A daily interval during which automatic system sleep is prevented.
+/// A daily schedule defining the hours (0...23) during which automatic
+/// system sleep is prevented.
 ///
-/// The schedule intentionally maps to the same two persistent policies that
-/// the rest of the app exposes. It contains no system or UI dependencies.
+/// The schedule maps to the same two persistent policies that the rest
+/// of the app exposes. It contains no system or UI dependencies.
 struct SleepSchedule: Codable, Equatable, Sendable {
-    static let minutesPerDay = 24 * 60
+    static let hoursPerDay = 24
+    static let defaultActiveHours: Set<Int> = [22, 23, 0, 1, 2, 3, 4, 5, 6]
     static let defaultSchedule = SleepSchedule(
         isEnabled: false,
-        turnOffSleepMinute: 22 * 60,
-        turnOnSleepMinute: 7 * 60
+        activeHours: defaultActiveHours
     )
 
     let isEnabled: Bool
-    let turnOffSleepMinute: Int
-    let turnOnSleepMinute: Int
+    let activeHours: Set<Int>
 
-    var isValid: Bool {
-        Self.isValidMinute(turnOffSleepMinute)
-            && Self.isValidMinute(turnOnSleepMinute)
-            && turnOffSleepMinute != turnOnSleepMinute
+    init(isEnabled: Bool, activeHours: Set<Int> = Self.defaultActiveHours) {
+        self.isEnabled = isEnabled
+        self.activeHours = activeHours
     }
 
-    /// Returns the policy that should apply at a local minute of the day.
-    /// A schedule can span midnight, for example 22:00 to 07:00.
-    func policy(atMinute minute: Int) -> SleepPolicy? {
-        guard isEnabled, isValid, Self.isValidMinute(minute) else {
+    var isValid: Bool {
+        activeHours.allSatisfy { (0..<Self.hoursPerDay).contains($0) }
+    }
+
+    /// Returns the policy that should apply at a given hour of the day (0...23).
+    func policy(atHour hour: Int) -> SleepPolicy? {
+        guard isEnabled, isValid, (0..<Self.hoursPerDay).contains(hour) else {
             return nil
         }
-
-        let shouldPreventSleep: Bool
-        if turnOffSleepMinute < turnOnSleepMinute {
-            shouldPreventSleep = minute >= turnOffSleepMinute && minute < turnOnSleepMinute
-        } else {
-            shouldPreventSleep = minute >= turnOffSleepMinute || minute < turnOnSleepMinute
-        }
-
-        return shouldPreventSleep ? .preventSystemSleep : .allowSystemSleep
+        return activeHours.contains(hour) ? .preventSystemSleep : .allowSystemSleep
     }
 
     func policy(at date: Date, calendar: Calendar) -> SleepPolicy? {
-        let minute =
-            calendar.component(.hour, from: date) * 60
-            + calendar.component(.minute, from: date)
-        return policy(atMinute: minute)
+        guard isEnabled, isValid else { return nil }
+        let hour = calendar.component(.hour, from: date)
+        return policy(atHour: hour)
     }
 
-    /// Finds the first configured boundary strictly after `date` in the
-    /// current local calendar. The caller enforces the current policy first,
-    /// so an exact boundary is intentionally considered already due.
+    /// Finds the first transition date strictly after `date` where the policy changes.
     func nextTransition(after date: Date, calendar: Calendar) -> Date? {
         guard isEnabled, isValid else { return nil }
+        guard let currentPolicy = policy(at: date, calendar: calendar) else { return nil }
 
-        let today = calendar.startOfDay(for: date)
-        let tomorrow = calendar.date(byAdding: .day, value: 1, to: today)
-        let days = [today, tomorrow].compactMap { $0 }
-        let candidateMinutes = [turnOffSleepMinute, turnOnSleepMinute]
+        let currentHour = calendar.component(.hour, from: date)
+        let startOfCurrentHour = calendar.date(
+            bySettingHour: currentHour,
+            minute: 0,
+            second: 0,
+            of: date
+        ) ?? date
 
-        return
-            days
-            .flatMap { day in
-                candidateMinutes.compactMap { minute in
-                    calendar.date(
-                        bySettingHour: minute / 60,
-                        minute: minute % 60,
-                        second: 0,
-                        of: day
-                    )
+        for offset in 1...25 {
+            guard let candidate = calendar.date(byAdding: .hour, value: offset, to: startOfCurrentHour) else {
+                continue
+            }
+            if candidate > date {
+                if let candidatePolicy = policy(at: candidate, calendar: calendar), candidatePolicy != currentPolicy {
+                    return candidate
                 }
             }
-            .filter { $0 > date }
-            .min()
-    }
+        }
 
-    private static func isValidMinute(_ minute: Int) -> Bool {
-        (0..<minutesPerDay).contains(minute)
+        return nil
     }
 }

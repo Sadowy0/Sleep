@@ -1,42 +1,79 @@
 import Cocoa
 
 @MainActor
+final class HourCellButton: NSButton {
+    let hour: Int
+    private(set) var isHourSelected: Bool = false
+
+    init(hour: Int) {
+        self.hour = hour
+        super.init(frame: .zero)
+        isBordered = false
+        wantsLayer = true
+        layer?.cornerRadius = 5
+        layer?.masksToBounds = true
+        focusRingType = .none
+        setButtonType(.momentaryChange)
+        title = ""
+        updateAppearance()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    func setSelected(_ selected: Bool) {
+        isHourSelected = selected
+        updateAppearance()
+    }
+
+    override func updateLayer() {
+        super.updateLayer()
+        updateAppearance()
+    }
+
+    private func updateAppearance() {
+        let titleString = String(format: "%02d", hour)
+        if isHourSelected {
+            layer?.backgroundColor = NSColor.controlAccentColor.cgColor
+            attributedTitle = NSAttributedString(
+                string: titleString,
+                attributes: [
+                    .foregroundColor: NSColor.white,
+                    .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+                ]
+            )
+        } else {
+            layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.08).cgColor
+            attributedTitle = NSAttributedString(
+                string: titleString,
+                attributes: [
+                    .foregroundColor: NSColor.secondaryLabelColor,
+                    .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+                ]
+            )
+        }
+    }
+}
+
+@MainActor
 final class SleepScheduleSettingsSection: NSStackView {
     private let scheduleManager: any SleepScheduleManaging
-    private let calendar: Calendar
 
     private let scheduleToggle = NSSwitch()
-    private let turnOffSleepPicker = NSDatePicker()
-    private let turnOnSleepPicker = NSDatePicker()
-    private let errorLabel = SleepSettingsSectionLayout.makeSecondaryLabel()
-
     private var timesSeparator: NSBox!
-    private var turnOffRow: NSStackView!
-    private var turnOnRow: NSStackView!
+    private var gridContainer: NSStackView!
+    private var hourButtons: [HourCellButton] = []
+    private var activeHours: Set<Int> = []
 
-    init(
-        scheduleManager: any SleepScheduleManaging,
-        calendar: Calendar = .autoupdatingCurrent
-    ) {
+    var onLayoutChange: (@MainActor () -> Void)?
+
+    init(scheduleManager: any SleepScheduleManaging) {
         self.scheduleManager = scheduleManager
-        self.calendar = calendar
 
         super.init(frame: .zero)
         configureControls()
-
-        timesSeparator = SleepSettingsSectionLayout.separator()
-        turnOffRow = SleepSettingsSectionLayout.makeTimeRow(
-            title: SleepSettingsStrings.turnOffSleepAt,
-            picker: turnOffSleepPicker
-        )
-        turnOnRow = SleepSettingsSectionLayout.makeTimeRow(
-            title: SleepSettingsStrings.turnOnSleepAt,
-            picker: turnOnSleepPicker
-        )
-
-        errorLabel.textColor = .systemRed
-        errorLabel.isHidden = true
-
         buildLayout()
     }
 
@@ -48,10 +85,51 @@ final class SleepScheduleSettingsSection: NSStackView {
     func reload() {
         let schedule = scheduleManager.schedule
         scheduleToggle.state = schedule.isEnabled ? .on : .off
-        turnOffSleepPicker.dateValue = date(forMinute: schedule.turnOffSleepMinute)
-        turnOnSleepPicker.dateValue = date(forMinute: schedule.turnOnSleepMinute)
+        activeHours = schedule.activeHours
+        for button in hourButtons {
+            button.setSelected(activeHours.contains(button.hour))
+        }
         updateVisibility()
-        errorLabel.isHidden = true
+    }
+
+    private func configureControls() {
+        scheduleToggle.target = self
+        scheduleToggle.action = #selector(scheduleToggleChanged)
+
+        for hour in 0..<24 {
+            let button = HourCellButton(hour: hour)
+            button.target = self
+            button.action = #selector(hourCellClicked(_:))
+            button.heightAnchor.constraint(equalToConstant: 26).isActive = true
+            hourButtons.append(button)
+        }
+
+        timesSeparator = SleepSettingsSectionLayout.separator()
+        buildHourGrid()
+    }
+
+    private func buildHourGrid() {
+        gridContainer = NSStackView()
+        gridContainer.orientation = .vertical
+        gridContainer.alignment = .leading
+        gridContainer.distribution = .fillEqually
+        gridContainer.spacing = 4
+
+        // 4 rows of 6 hours
+        for row in 0..<4 {
+            let rowStack = NSStackView()
+            rowStack.orientation = .horizontal
+            rowStack.alignment = .centerY
+            rowStack.distribution = .fillEqually
+            rowStack.spacing = 4
+
+            for col in 0..<6 {
+                let hourIndex = row * 6 + col
+                rowStack.addArrangedSubview(hourButtons[hourIndex])
+            }
+            gridContainer.addArrangedSubview(rowStack)
+            rowStack.widthAnchor.constraint(equalTo: gridContainer.widthAnchor).isActive = true
+        }
     }
 
     private func buildLayout() {
@@ -59,7 +137,7 @@ final class SleepScheduleSettingsSection: NSStackView {
         alignment = .leading
         spacing = 8
 
-        // Header row: "Daily Schedule" [title left, stretched] [switch right]
+        // Header row: "Daily Schedule" [left, low hugging] ... [switch, right]
         let titleLabel = NSTextField(labelWithString: SleepSettingsStrings.scheduleTitle)
         titleLabel.font = .systemFont(ofSize: 13, weight: .semibold)
         titleLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -71,68 +149,43 @@ final class SleepScheduleSettingsSection: NSStackView {
         addArrangedSubview(headerRow)
         headerRow.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
 
-        // Time-picker controls (hidden when schedule off)
+        // Separator between header and 24-hour grid
         addArrangedSubview(timesSeparator)
         timesSeparator.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
-        addArrangedSubview(turnOffRow)
-        turnOffRow.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
-        addArrangedSubview(turnOnRow)
-        turnOnRow.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
-        addArrangedSubview(errorLabel)
-        errorLabel.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
-    }
 
-    private func configureControls() {
-        scheduleToggle.target = self
-        scheduleToggle.action = #selector(scheduleFieldsChanged)
-
-        for picker in [turnOffSleepPicker, turnOnSleepPicker] {
-            picker.datePickerStyle = .textFieldAndStepper
-            picker.datePickerElements = [.hourMinute]
-            picker.target = self
-            picker.action = #selector(scheduleFieldsChanged)
-            picker.widthAnchor.constraint(greaterThanOrEqualToConstant: 112).isActive = true
-        }
+        // 24-hour grid
+        addArrangedSubview(gridContainer)
+        gridContainer.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
     }
 
     private func updateVisibility() {
-        let scheduleEnabled = scheduleToggle.state == .on
-        timesSeparator.isHidden = !scheduleEnabled
-        turnOffRow.isHidden = !scheduleEnabled
-        turnOnRow.isHidden = !scheduleEnabled
-        if !scheduleEnabled { errorLabel.isHidden = true }
+        let isEnabled = scheduleToggle.state == .on
+        timesSeparator.isHidden = !isEnabled
+        gridContainer.isHidden = !isEnabled
     }
 
-    @objc private func scheduleFieldsChanged() {
+    @objc private func scheduleToggleChanged() {
         updateVisibility()
-        saveIfValid()
+        saveSchedule()
+        onLayoutChange?()
     }
 
-    private func saveIfValid() {
-        let timesMatch = selectedTurnOffSleepMinute == selectedTurnOnSleepMinute
-        if timesMatch && scheduleToggle.state == .on {
-            errorLabel.stringValue = SleepSettingsStrings.scheduleTimesMustDiffer
-            errorLabel.isHidden = false
-            return
+    @objc private func hourCellClicked(_ sender: HourCellButton) {
+        let hour = sender.hour
+        if activeHours.contains(hour) {
+            activeHours.remove(hour)
+        } else {
+            activeHours.insert(hour)
         }
-        errorLabel.isHidden = true
+        sender.setSelected(activeHours.contains(hour))
+        saveSchedule()
+    }
+
+    private func saveSchedule() {
         let schedule = SleepSchedule(
             isEnabled: scheduleToggle.state == .on,
-            turnOffSleepMinute: selectedTurnOffSleepMinute,
-            turnOnSleepMinute: selectedTurnOnSleepMinute
+            activeHours: activeHours
         )
         try? scheduleManager.updateSchedule(schedule)
-    }
-
-    private var selectedTurnOffSleepMinute: Int { minute(from: turnOffSleepPicker.dateValue) }
-    private var selectedTurnOnSleepMinute: Int { minute(from: turnOnSleepPicker.dateValue) }
-
-    private func minute(from date: Date) -> Int {
-        let components = calendar.dateComponents([.hour, .minute], from: date)
-        return (components.hour ?? 0) * 60 + (components.minute ?? 0)
-    }
-
-    private func date(forMinute minute: Int) -> Date {
-        calendar.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: Date()) ?? Date()
     }
 }

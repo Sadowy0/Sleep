@@ -7,7 +7,7 @@ protocol SleepScheduleStoring: AnyObject {
 
 final class UserDefaultsSleepScheduleStore: SleepScheduleStoring {
     private enum Key {
-        static let schedule = "io.github.sadowy0.sleep.schedule.v1"
+        static let schedule = "io.github.sadowy0.sleep.schedule.v2"
     }
 
     private let defaults: UserDefaults

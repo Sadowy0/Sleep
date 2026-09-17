@@ -5,10 +5,11 @@ final class SleepPermissionSettingsSection: NSStackView {
     private let permissionManager: any SystemSleepPermissionManaging
     private let errorPresenter: any SleepSettingsErrorPresenting
 
-    private let readyLabel = SleepSettingsSectionLayout.makeSecondaryLabel()
     private let needsRepairLabel = SleepSettingsSectionLayout.makeSecondaryLabel()
     private let repairPermissionButton = NSButton()
     private var requestGeneration = 0
+
+    var onStatusChange: (@MainActor (SystemSleepPermissionStatus) -> Void)?
 
     init(
         permissionManager: any SystemSleepPermissionManaging,
@@ -22,8 +23,10 @@ final class SleepPermissionSettingsSection: NSStackView {
         SleepSettingsSectionLayout.configureSection(
             self,
             title: SleepSettingsStrings.permissionTitle,
-            views: [readyLabel, needsRepairLabel, repairPermissionButton]
+            views: [needsRepairLabel, repairPermissionButton]
         )
+        // Hidden by default when permissions are granted/ready
+        isHidden = true
     }
 
     @available(*, unavailable)
@@ -36,10 +39,6 @@ final class SleepPermissionSettingsSection: NSStackView {
     }
 
     private func configureControls() {
-        readyLabel.stringValue = SleepSettingsStrings.permissionReady
-        readyLabel.textColor = .systemGreen
-        readyLabel.isHidden = true
-
         needsRepairLabel.stringValue = SleepSettingsStrings.permissionNeedsRepair
         needsRepairLabel.textColor = .systemOrange
         needsRepairLabel.isHidden = true
@@ -64,7 +63,6 @@ final class SleepPermissionSettingsSection: NSStackView {
     }
 
     private func displayCheckingState() {
-        readyLabel.isHidden = true
         needsRepairLabel.isHidden = true
         repairPermissionButton.isHidden = true
     }
@@ -72,15 +70,16 @@ final class SleepPermissionSettingsSection: NSStackView {
     private func display(_ status: SystemSleepPermissionStatus) {
         switch status {
         case .ready:
-            readyLabel.isHidden = false
+            isHidden = true
             needsRepairLabel.isHidden = true
             repairPermissionButton.isHidden = true
         case .needsRepair:
-            readyLabel.isHidden = true
+            isHidden = false
             needsRepairLabel.isHidden = false
             repairPermissionButton.isHidden = false
             repairPermissionButton.isEnabled = true
         }
+        onStatusChange?(status)
     }
 
     @objc private func repairPermission() {

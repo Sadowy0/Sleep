@@ -18,15 +18,7 @@ final class SleepLoginItemSettingsSection: NSStackView {
 
         super.init(frame: .zero)
         configureControls()
-        SleepSettingsSectionLayout.configureSection(
-            self,
-            title: SleepSettingsStrings.loginTitle,
-            views: [
-                loginToggle,
-                approvalLabel,
-                openLoginItemsButton
-            ]
-        )
+        buildLayout()
     }
 
     @available(*, unavailable)
@@ -64,6 +56,29 @@ final class SleepLoginItemSettingsSection: NSStackView {
         openLoginItemsButton.isHidden = true
         openLoginItemsButton.target = self
         openLoginItemsButton.action = #selector(openLoginItems)
+    }
+
+    private func buildLayout() {
+        orientation = .vertical
+        alignment = .leading
+        spacing = 8
+
+        // Header row: "Start at login" [left, low hugging] ... [switch, right]
+        let titleLabel = NSTextField(labelWithString: SleepSettingsStrings.loginTitle)
+        titleLabel.font = .systemFont(ofSize: 13, weight: .semibold)
+        titleLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+
+        let headerRow = NSStackView(views: [titleLabel, loginToggle])
+        headerRow.orientation = .horizontal
+        headerRow.alignment = .centerY
+        headerRow.distribution = .fill
+        addArrangedSubview(headerRow)
+        headerRow.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
+
+        addArrangedSubview(approvalLabel)
+        approvalLabel.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
+
+        addArrangedSubview(openLoginItemsButton)
     }
 
     @objc private func loginItemChanged() {

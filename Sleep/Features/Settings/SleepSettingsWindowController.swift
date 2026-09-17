@@ -5,19 +5,19 @@ final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate 
     private let scheduleSection: SleepScheduleSettingsSection
     private let loginItemSection: SleepLoginItemSettingsSection
     private let permissionSection: SleepPermissionSettingsSection
+    private let loginSeparator = SleepSettingsSectionLayout.separator()
+    private let permissionSeparator = SleepSettingsSectionLayout.separator()
 
     init(
         scheduleManager: any SleepScheduleManaging,
         loginItemManager: any LoginItemManaging,
-        permissionManager: any SystemSleepPermissionManaging,
-        calendar: Calendar = .autoupdatingCurrent
+        permissionManager: any SystemSleepPermissionManaging
     ) {
         let settingsWindow = Self.makeWindow()
         let errorPresenter = SleepSettingsErrorPresenter(window: settingsWindow)
 
         scheduleSection = SleepScheduleSettingsSection(
-            scheduleManager: scheduleManager,
-            calendar: calendar
+            scheduleManager: scheduleManager
         )
         loginItemSection = SleepLoginItemSettingsSection(
             loginItemManager: loginItemManager,
@@ -31,6 +31,7 @@ final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate 
         super.init(window: settingsWindow)
         settingsWindow.delegate = self
         buildWindowContents()
+        setupCallbacks()
     }
 
     @available(*, unavailable)
@@ -44,12 +45,17 @@ final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate 
         loginItemSection.reload()
         permissionSection.reload()
 
-        if let window, let buttonWindow = button.window {
+        if let window, let glass = window.contentView, let buttonWindow = button.window {
+            glass.layoutSubtreeIfNeeded()
+            let fitting = glass.fittingSize
+            let width = max(fitting.width, 280)
+            let height = max(fitting.height, 60)
+            window.setContentSize(NSSize(width: width, height: height))
+
             let buttonScreenFrame = buttonWindow.convertToScreen(button.frame)
             let screen = buttonWindow.screen ?? NSScreen.main
             let screenFrame = screen?.visibleFrame ?? buttonScreenFrame
-            let windowWidth = window.frame.width
-            let rawX = buttonScreenFrame.maxX - windowWidth
+            let rawX = buttonScreenFrame.maxX - width
             let x = max(screenFrame.minX, rawX)
             let y = buttonScreenFrame.minY - 6
             window.setFrameTopLeftPoint(NSPoint(x: x, y: y))
@@ -70,8 +76,7 @@ final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate 
 
     private static func makeWindow() -> NSWindow {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 270, height: 200),
-            // No .closable / .miniaturizable → no traffic-light buttons
+            contentRect: NSRect(x: 0, y: 0, width: 280, height: 180),
             styleMask: [.titled, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -79,7 +84,6 @@ final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate 
         window.isReleasedWhenClosed = false
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
-        // Transparent backing so NSVisualEffectView shows through
         window.backgroundColor = .clear
         window.isOpaque = false
         window.hasShadow = true
@@ -89,10 +93,9 @@ final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate 
     private func buildWindowContents() {
         guard let window else { return }
 
-        // Liquid-glass background: blurred, frosted material
         let glass = NSVisualEffectView()
-        glass.material = .popover          // frosted translucent glass
-        glass.blendingMode = .behindWindow // blurs whatever is behind the window
+        glass.material = .popover
+        glass.blendingMode = .behindWindow
         glass.state = .active
         glass.wantsLayer = true
         glass.layer?.cornerRadius = 12
@@ -102,23 +105,31 @@ final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate 
         let contentStack = NSStackView()
         contentStack.orientation = .vertical
         contentStack.alignment = .leading
-        contentStack.spacing = 20
+        contentStack.spacing = 16
         contentStack.translatesAutoresizingMaskIntoConstraints = false
         glass.addSubview(contentStack)
 
-        let sections: [NSStackView] = [scheduleSection, loginItemSection, permissionSection]
-        for (index, section) in sections.enumerated() {
-            contentStack.addArrangedSubview(section)
-            section.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
-            if index + 1 < sections.count {
-                let separator = SleepSettingsSectionLayout.separator()
-                contentStack.addArrangedSubview(separator)
-                separator.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
-            }
-        }
+        contentStack.addArrangedSubview(scheduleSection)
+        scheduleSection.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
 
-        let hPad: CGFloat = 20
-        let vPad: CGFloat = 20
+        contentStack.addArrangedSubview(loginSeparator)
+        loginSeparator.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
+
+        contentStack.addArrangedSubview(loginItemSection)
+        loginItemSection.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
+
+        contentStack.addArrangedSubview(permissionSeparator)
+        permissionSeparator.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
+
+        contentStack.addArrangedSubview(permissionSection)
+        permissionSection.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
+
+        // Permission starts hidden if ready
+        permissionSection.isHidden = true
+        permissionSeparator.isHidden = true
+
+        let hPad: CGFloat = 18
+        let vPad: CGFloat = 18
         NSLayoutConstraint.activate([
             contentStack.leadingAnchor.constraint(equalTo: glass.leadingAnchor, constant: hPad),
             contentStack.trailingAnchor.constraint(equalTo: glass.trailingAnchor, constant: -hPad),
@@ -126,8 +137,34 @@ final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate 
             contentStack.bottomAnchor.constraint(equalTo: glass.bottomAnchor, constant: -vPad)
         ])
 
-        // Size window precisely to content
         glass.layoutSubtreeIfNeeded()
         window.setContentSize(glass.fittingSize)
+    }
+
+    private func setupCallbacks() {
+        scheduleSection.onLayoutChange = { [weak self] in
+            self?.resizeWindowToFit(animated: true)
+        }
+
+        permissionSection.onStatusChange = { [weak self] status in
+            guard let self else { return }
+            let isReady = (status == .ready)
+            self.permissionSection.isHidden = isReady
+            self.permissionSeparator.isHidden = isReady
+            self.resizeWindowToFit(animated: false)
+        }
+    }
+
+    private func resizeWindowToFit(animated: Bool) {
+        guard let window, let glass = window.contentView else { return }
+        glass.layoutSubtreeIfNeeded()
+        let targetSize = glass.fittingSize
+        var frame = window.frame
+        let oldHeight = frame.height
+        let heightDiff = targetSize.height - oldHeight
+        frame.origin.y -= heightDiff
+        frame.size.height = targetSize.height
+        frame.size.width = max(targetSize.width, 280)
+        window.setFrame(frame, display: true, animate: animated)
     }
 }

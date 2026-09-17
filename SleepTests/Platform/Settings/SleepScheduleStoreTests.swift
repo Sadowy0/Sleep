@@ -10,8 +10,7 @@ final class SleepScheduleStoreTests: XCTestCase {
         let store = UserDefaultsSleepScheduleStore(defaults: defaults)
         let schedule = SleepSchedule(
             isEnabled: true,
-            turnOffSleepMinute: 22 * 60,
-            turnOnSleepMinute: 7 * 60
+            activeHours: [8, 9, 10, 18, 19]
         )
 
         store.saveSchedule(schedule)
@@ -22,7 +21,7 @@ final class SleepScheduleStoreTests: XCTestCase {
     func testStoreFallsBackToTheDisabledDefaultForMalformedData() {
         let defaults = makeDefaults()
         defer { defaults.removePersistentDomain(forName: defaultsSuiteName) }
-        defaults.set(Data("not a schedule".utf8), forKey: "io.github.sadowy0.sleep.schedule.v1")
+        defaults.set(Data("not a schedule".utf8), forKey: "io.github.sadowy0.sleep.schedule.v2")
         let store = UserDefaultsSleepScheduleStore(defaults: defaults)
 
         XCTAssertEqual(store.loadSchedule(), .defaultSchedule)

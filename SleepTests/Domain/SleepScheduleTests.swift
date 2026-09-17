@@ -7,73 +7,73 @@ final class SleepScheduleTests: XCTestCase {
     func testDisabledScheduleDoesNotRequestAPolicy() {
         let schedule = SleepSchedule(
             isEnabled: false,
-            turnOffSleepMinute: 22 * 60,
-            turnOnSleepMinute: 7 * 60
+            activeHours: [22, 23]
         )
 
-        XCTAssertNil(schedule.policy(atMinute: 23 * 60))
+        XCTAssertNil(schedule.policy(atHour: 22))
     }
 
-    func testDaytimeSchedulePreventsSleepOnlyInsideTheConfiguredInterval() {
+    func testDaytimeSchedulePreventsSleepOnlyInsideConfiguredHours() {
+        let daytimeHours: Set<Int> = [9, 10, 11, 12, 13, 14, 15, 16]
         let schedule = SleepSchedule(
             isEnabled: true,
-            turnOffSleepMinute: 9 * 60,
-            turnOnSleepMinute: 17 * 60
+            activeHours: daytimeHours
         )
 
-        XCTAssertEqual(schedule.policy(atMinute: 8 * 60 + 59), .allowSystemSleep)
-        XCTAssertEqual(schedule.policy(atMinute: 9 * 60), .preventSystemSleep)
-        XCTAssertEqual(schedule.policy(atMinute: 16 * 60 + 59), .preventSystemSleep)
-        XCTAssertEqual(schedule.policy(atMinute: 17 * 60), .allowSystemSleep)
+        XCTAssertEqual(schedule.policy(atHour: 8), .allowSystemSleep)
+        XCTAssertEqual(schedule.policy(atHour: 9), .preventSystemSleep)
+        XCTAssertEqual(schedule.policy(atHour: 16), .preventSystemSleep)
+        XCTAssertEqual(schedule.policy(atHour: 17), .allowSystemSleep)
     }
 
     func testOvernightSchedulePreventsSleepAcrossMidnight() {
+        let overnightHours: Set<Int> = [22, 23, 0, 1, 2, 3, 4, 5, 6]
         let schedule = SleepSchedule(
             isEnabled: true,
-            turnOffSleepMinute: 22 * 60,
-            turnOnSleepMinute: 7 * 60
+            activeHours: overnightHours
         )
 
-        XCTAssertEqual(schedule.policy(atMinute: 21 * 60 + 59), .allowSystemSleep)
-        XCTAssertEqual(schedule.policy(atMinute: 22 * 60), .preventSystemSleep)
-        XCTAssertEqual(schedule.policy(atMinute: 2 * 60), .preventSystemSleep)
-        XCTAssertEqual(schedule.policy(atMinute: 7 * 60), .allowSystemSleep)
+        XCTAssertEqual(schedule.policy(atHour: 21), .allowSystemSleep)
+        XCTAssertEqual(schedule.policy(atHour: 22), .preventSystemSleep)
+        XCTAssertEqual(schedule.policy(atHour: 2), .preventSystemSleep)
+        XCTAssertEqual(schedule.policy(atHour: 7), .allowSystemSleep)
     }
 
-    func testMatchingTimesAreRejected() {
+    func testInvalidHoursAreRejected() {
         let schedule = SleepSchedule(
             isEnabled: true,
-            turnOffSleepMinute: 12 * 60,
-            turnOnSleepMinute: 12 * 60
+            activeHours: [10, 25, -1]
         )
 
         XCTAssertFalse(schedule.isValid)
-        XCTAssertNil(schedule.policy(atMinute: 12 * 60))
+        XCTAssertNil(schedule.policy(atHour: 10))
     }
 
-    func testNextTransitionReturnsTheNextDailyBoundary() {
+    func testNextTransitionReturnsTheNextHourBoundaryWherePolicyChanges() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
         let schedule = SleepSchedule(
             isEnabled: true,
-            turnOffSleepMinute: 22 * 60,
-            turnOnSleepMinute: 7 * 60
+            activeHours: [22, 23, 0, 1, 2, 3, 4, 5, 6]
         )
-        let date = makeDate(hour: 20, minute: 30, calendar: calendar)
 
-        let next = schedule.nextTransition(after: date, calendar: calendar)
+        let eveningDate = makeDate(hour: 20, minute: 30, calendar: calendar)
+        let nextStart = schedule.nextTransition(after: eveningDate, calendar: calendar)
+        XCTAssertEqual(nextStart, makeDate(hour: 22, minute: 0, calendar: calendar))
 
-        XCTAssertEqual(next, makeDate(hour: 22, minute: 0, calendar: calendar))
+        let nightDate = makeDate(hour: 22, minute: 15, calendar: calendar)
+        let nextEnd = schedule.nextTransition(after: nightDate, calendar: calendar)
+        XCTAssertEqual(nextEnd, makeDate(hour: 7, minute: 0, day: 3, calendar: calendar))
     }
 
-    private func makeDate(hour: Int, minute: Int, calendar: Calendar) -> Date {
+    private func makeDate(hour: Int, minute: Int, day: Int = 2, calendar: Calendar) -> Date {
         calendar.date(
             from: DateComponents(
                 calendar: calendar,
                 timeZone: calendar.timeZone,
                 year: 2026,
                 month: 9,
-                day: 2,
+                day: day,
                 hour: hour,
                 minute: minute
             )

@@ -76,8 +76,7 @@ final class SleepScheduleCoordinatorTests: XCTestCase {
         )
         let invalidSchedule = SleepSchedule(
             isEnabled: true,
-            turnOffSleepMinute: 12 * 60,
-            turnOnSleepMinute: 12 * 60
+            activeHours: [25]
         )
 
         XCTAssertThrowsError(try coordinator.updateSchedule(invalidSchedule)) { error in
@@ -90,8 +89,7 @@ final class SleepScheduleCoordinatorTests: XCTestCase {
     private var enabledOvernightSchedule: SleepSchedule {
         SleepSchedule(
             isEnabled: true,
-            turnOffSleepMinute: 22 * 60,
-            turnOnSleepMinute: 7 * 60
+            activeHours: [22, 23, 0, 1, 2, 3, 4, 5, 6]
         )
     }
 
