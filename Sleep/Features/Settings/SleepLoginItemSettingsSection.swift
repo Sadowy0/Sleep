@@ -65,7 +65,7 @@ final class SleepLoginItemSettingsSection: NSStackView {
 
         // Header row: "Start at login" [left, low hugging] ... [switch, right]
         let titleLabel = NSTextField(labelWithString: SleepSettingsStrings.loginTitle)
-        titleLabel.font = .systemFont(ofSize: 13, weight: .semibold)
+        titleLabel.font = .systemFont(ofSize: 13, weight: .medium)
         titleLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
         let headerRow = NSStackView(views: [titleLabel, loginToggle])

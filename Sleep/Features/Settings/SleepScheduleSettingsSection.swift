@@ -235,7 +235,7 @@ final class SleepScheduleSettingsSection: NSStackView {
 
         // Header row: "Daily Schedule" [left] ... [switch, right]
         let titleLabel = NSTextField(labelWithString: SleepSettingsStrings.scheduleTitle)
-        titleLabel.font = .systemFont(ofSize: 13, weight: .semibold)
+        titleLabel.font = .systemFont(ofSize: 13, weight: .medium)
         titleLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
         let headerRow = NSStackView(views: [titleLabel, scheduleToggle])
