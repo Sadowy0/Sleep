@@ -217,8 +217,7 @@ final class SleepScheduleSettingsSection: NSStackView {
     private let timelineContainer = TimelineClippingContainer()
     private(set) var timelineHeightConstraint: NSLayoutConstraint!
 
-    var onLayoutChange: (@MainActor () -> Void)?
-    var onRequestAnimatedToggle: (@MainActor (Bool) -> Void)?
+    var onToggleChanged: (@MainActor () -> Void)?
 
     init(scheduleManager: any SleepScheduleManaging) {
         self.scheduleManager = scheduleManager
@@ -226,6 +225,7 @@ final class SleepScheduleSettingsSection: NSStackView {
         super.init(frame: .zero)
         configureControls()
         buildLayout()
+        reload()
     }
 
     @available(*, unavailable)
@@ -254,7 +254,7 @@ final class SleepScheduleSettingsSection: NSStackView {
                 self.timelineContainer.isHidden = false
                 self.timelineHeightConstraint.constant = Self.timelineTotalHeight
                 self.timelineView.alphaValue = 1.0
-                self.onLayoutChange?()
+                self.onToggleChanged?()
             }
             self.saveSchedule(updatedHours)
         }
@@ -309,12 +309,18 @@ final class SleepScheduleSettingsSection: NSStackView {
 
     @objc private func scheduleToggleChanged() {
         let isEnabled = scheduleToggle.state == .on
-        saveSchedule(timelineView.activeHours)
+        var hours = timelineView.activeHours
+        if isEnabled && hours.isEmpty {
+            hours = SleepSchedule.defaultSleepHours
+            timelineView.activeHours = hours
+        }
+        saveSchedule(hours)
         timelineContainer.isHidden = !isEnabled
         timelineHeightConstraint.constant = isEnabled ? Self.timelineTotalHeight : 0.0
         timelineView.alphaValue = isEnabled ? 1.0 : 0.0
-        onRequestAnimatedToggle?(isEnabled)
-        onLayoutChange?()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+            self?.onToggleChanged?()
+        }
     }
 
     private func saveSchedule(_ hours: Set<Int>) {

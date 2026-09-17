@@ -23,7 +23,12 @@ final class SystemSleepPolicyController: SleepPolicyControlling {
         completion: @escaping @MainActor (Result<SleepPolicy, Error>) -> Void
     ) {
         let store = store
-        perform(completion: completion) {
+        perform(completion: { result in
+            if case .success(let verifiedPolicy) = result {
+                NotificationCenter.default.post(name: .sleepPolicyDidChange, object: verifiedPolicy)
+            }
+            completion(result)
+        }) {
             try store.setPolicy(policy)
         }
     }

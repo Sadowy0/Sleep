@@ -99,6 +99,30 @@ final class SleepMenuControllerTests: XCTestCase {
         XCTAssertTrue(presenter.lastDisplay?.animate ?? false)
     }
 
+    func testExternalPolicyChangeNotificationUpdatesStateAndIcon() {
+        let statusItem = makeStatusItem()
+        defer { NSStatusBar.system.removeStatusItem(statusItem) }
+
+        let sleepController = SleepPolicyControllerSpy(currentPolicy: .allowSystemSleep)
+        let presenter = SleepStatusPresenterSpy()
+        let controller = SleepMenuController(
+            statusItem: statusItem,
+            sleepController: sleepController,
+            iconPresenter: presenter,
+            failureAlertPresenter: { _, _ in }
+        )
+
+        NotificationCenter.default.post(
+            name: .sleepPolicyDidChange,
+            object: SleepPolicy.preventSystemSleep
+        )
+
+        XCTAssertEqual(statusItem.menu?.items.first?.title, SleepModeStrings.turnOnSleep)
+        XCTAssertEqual(presenter.lastDisplay?.policy, .preventSystemSleep)
+        XCTAssertTrue(presenter.lastDisplay?.animate ?? false)
+        withExtendedLifetime(controller) {}
+    }
+
     func testFailedToggleDoesNotClaimTheRequestedSystemState() {
         let statusItem = makeStatusItem()
         defer { NSStatusBar.system.removeStatusItem(statusItem) }

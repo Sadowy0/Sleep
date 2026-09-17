@@ -58,6 +58,12 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
         configureQuitItem()
         rebuildMenu(for: .main)
         setupClickMonitors()
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handlePolicyDidChangeNotification(_:)),
+            name: .sleepPolicyDidChange,
+            object: nil
+        )
         render()
         refreshPolicy()
     }
@@ -70,6 +76,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
     }
 
     deinit {
+        NotificationCenter.default.removeObserver(self, name: .sleepPolicyDidChange, object: nil)
         if let rightClickMonitor = monitorHolder.rightClickMonitor {
             NSEvent.removeMonitor(rightClickMonitor)
         }
@@ -269,12 +276,26 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
         }
     }
 
+    func reopenSettingsMenu() {
+        guard menuIsOpen, menuPresentation == .settings else { return }
+        pendingSettingsMenuOpen = true
+        menu.cancelTracking()
+    }
+
     var contextMenuItems: [NSMenuItem] {
         [quitItem]
     }
 
     @objc func quitApp() {
         NSApp.terminate(nil)
+    }
+
+    @objc private func handlePolicyDidChangeNotification(_ notification: Notification) {
+        guard let policy = notification.object as? SleepPolicy else { return }
+        if case .changing = state { return }
+        if case .policy(let current) = state, current == policy { return }
+        state = .policy(policy)
+        render(animatePolicyTransition: true)
     }
 
     private func render(animatePolicyTransition: Bool = false) {

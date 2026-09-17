@@ -27,6 +27,17 @@ final class SleepScheduleStoreTests: XCTestCase {
         XCTAssertEqual(store.loadSchedule(), .defaultSchedule)
     }
 
+    func testStoreFallsBackToDefaultScheduleWhenSleepHoursAreEmpty() {
+        let defaults = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: defaultsSuiteName) }
+        let emptySchedule = SleepSchedule(isEnabled: false, activeHours: [])
+        let data = try! JSONEncoder().encode(emptySchedule)
+        defaults.set(data, forKey: "io.github.sadowy0.sleep.schedule.v2")
+        let store = UserDefaultsSleepScheduleStore(defaults: defaults)
+
+        XCTAssertEqual(store.loadSchedule(), .defaultSchedule)
+    }
+
     private var defaultsSuiteName: String {
         "io.github.sadowy0.sleep.tests.\(name)"
     }

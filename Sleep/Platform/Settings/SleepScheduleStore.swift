@@ -20,7 +20,8 @@ final class UserDefaultsSleepScheduleStore: SleepScheduleStoring {
         guard
             let data = defaults.data(forKey: Key.schedule),
             let schedule = try? JSONDecoder().decode(SleepSchedule.self, from: data),
-            schedule.isValid
+            schedule.isValid,
+            !schedule.sleepHours.isEmpty
         else {
             return .defaultSchedule
         }

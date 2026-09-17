@@ -11,3 +11,7 @@ protocol SleepPolicyControlling: AnyObject {
         completion: @escaping @MainActor (Result<SleepPolicy, Error>) -> Void
     )
 }
+
+extension Notification.Name {
+    static let sleepPolicyDidChange = Notification.Name("io.github.sadowy0.sleep.policyDidChange")
+}

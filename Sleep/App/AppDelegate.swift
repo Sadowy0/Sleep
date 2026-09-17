@@ -45,6 +45,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.settingsWindowController?.reload()
             }
         )
+        settingsWindowController?.onScheduleToggleChanged = { [weak self] in
+            self?.menuController?.reopenSettingsMenu()
+        }
         if !Self.isRunningUnitTests {
             scheduleCoordinator.start()
         }
