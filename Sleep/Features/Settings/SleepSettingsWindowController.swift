@@ -27,7 +27,7 @@ final class LiquidGlassView: NSVisualEffectView {
     required init?(coder: NSCoder) { nil }
 
     private func setupGlass() {
-        material = .popover
+        material = .hudWindow
         blendingMode = .behindWindow
         state = .active
         wantsLayer = true
@@ -262,8 +262,8 @@ final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate 
         let screen = buttonWindow.screen ?? NSScreen.main
         let screenFrame = screen?.visibleFrame ?? buttonScreenFrame
 
-        // Align with the left edge of the status button, matching native NSMenu position
-        let preferredX = buttonScreenFrame.minX
+        // Position slightly shifted to the left so the status icon aligns naturally over the content
+        let preferredX = buttonScreenFrame.minX - 24
         let x = min(max(screenFrame.minX + 8, preferredX), screenFrame.maxX - width - 8)
         let y = buttonScreenFrame.minY - 5
 
