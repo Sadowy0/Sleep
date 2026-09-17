@@ -7,42 +7,33 @@ final class SleepScheduleTests: XCTestCase {
     func testDisabledScheduleDoesNotRequestAPolicy() {
         let schedule = SleepSchedule(
             isEnabled: false,
-            activeHours: [22, 23]
+            sleepHours: [22, 23]
         )
 
         XCTAssertNil(schedule.policy(atHour: 22))
     }
 
-    func testDaytimeSchedulePreventsSleepOnlyInsideConfiguredHours() {
-        let daytimeHours: Set<Int> = [9, 10, 11, 12, 13, 14, 15, 16]
+    func testSleepHoursAllowSleepWhileOtherHoursKeepMacAwake() {
+        let sleepHours: Set<Int> = [22, 23, 0, 1, 2, 3, 4, 5, 6]
         let schedule = SleepSchedule(
             isEnabled: true,
-            activeHours: daytimeHours
+            sleepHours: sleepHours
         )
 
-        XCTAssertEqual(schedule.policy(atHour: 8), .allowSystemSleep)
-        XCTAssertEqual(schedule.policy(atHour: 9), .preventSystemSleep)
-        XCTAssertEqual(schedule.policy(atHour: 16), .preventSystemSleep)
-        XCTAssertEqual(schedule.policy(atHour: 17), .allowSystemSleep)
-    }
-
-    func testOvernightSchedulePreventsSleepAcrossMidnight() {
-        let overnightHours: Set<Int> = [22, 23, 0, 1, 2, 3, 4, 5, 6]
-        let schedule = SleepSchedule(
-            isEnabled: true,
-            activeHours: overnightHours
-        )
-
-        XCTAssertEqual(schedule.policy(atHour: 21), .allowSystemSleep)
-        XCTAssertEqual(schedule.policy(atHour: 22), .preventSystemSleep)
-        XCTAssertEqual(schedule.policy(atHour: 2), .preventSystemSleep)
-        XCTAssertEqual(schedule.policy(atHour: 7), .allowSystemSleep)
+        // Hour 21: not in sleepHours -> sleep off (prevent sleep)
+        XCTAssertEqual(schedule.policy(atHour: 21), .preventSystemSleep)
+        // Hour 22: in sleepHours -> sleep on (allow sleep)
+        XCTAssertEqual(schedule.policy(atHour: 22), .allowSystemSleep)
+        // Hour 2: in sleepHours -> sleep on (allow sleep)
+        XCTAssertEqual(schedule.policy(atHour: 2), .allowSystemSleep)
+        // Hour 7: not in sleepHours -> sleep off (prevent sleep)
+        XCTAssertEqual(schedule.policy(atHour: 7), .preventSystemSleep)
     }
 
     func testInvalidHoursAreRejected() {
         let schedule = SleepSchedule(
             isEnabled: true,
-            activeHours: [10, 25, -1]
+            sleepHours: [10, 25, -1]
         )
 
         XCTAssertFalse(schedule.isValid)
@@ -54,7 +45,7 @@ final class SleepScheduleTests: XCTestCase {
         calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
         let schedule = SleepSchedule(
             isEnabled: true,
-            activeHours: [22, 23, 0, 1, 2, 3, 4, 5, 6]
+            sleepHours: [22, 23, 0, 1, 2, 3, 4, 5, 6]
         )
 
         let eveningDate = makeDate(hour: 20, minute: 30, calendar: calendar)

@@ -1,36 +1,47 @@
 import Foundation
 
-/// A daily schedule defining the hours (0...23) during which automatic
-/// system sleep is prevented.
+/// A daily schedule defining the hours (0...23) during which system sleep
+/// is enabled (on). During hours not in `sleepHours`, system sleep is prevented (off/awake).
 ///
 /// The schedule maps to the same two persistent policies that the rest
 /// of the app exposes. It contains no system or UI dependencies.
 struct SleepSchedule: Codable, Equatable, Sendable {
     static let hoursPerDay = 24
-    static let defaultActiveHours: Set<Int> = [22, 23, 0, 1, 2, 3, 4, 5, 6]
+    static let defaultSleepHours: Set<Int> = [23, 0, 1, 2, 3, 4, 5, 6]
     static let defaultSchedule = SleepSchedule(
         isEnabled: false,
-        activeHours: defaultActiveHours
+        sleepHours: defaultSleepHours
     )
 
     let isEnabled: Bool
-    let activeHours: Set<Int>
+    let sleepHours: Set<Int>
 
-    init(isEnabled: Bool, activeHours: Set<Int> = Self.defaultActiveHours) {
+    var activeHours: Set<Int> {
+        sleepHours
+    }
+
+    init(isEnabled: Bool, sleepHours: Set<Int> = Self.defaultSleepHours) {
         self.isEnabled = isEnabled
-        self.activeHours = activeHours
+        self.sleepHours = sleepHours
+    }
+
+    init(isEnabled: Bool, activeHours: Set<Int>) {
+        self.isEnabled = isEnabled
+        self.sleepHours = activeHours
     }
 
     var isValid: Bool {
-        activeHours.allSatisfy { (0..<Self.hoursPerDay).contains($0) }
+        sleepHours.allSatisfy { (0..<Self.hoursPerDay).contains($0) }
     }
 
     /// Returns the policy that should apply at a given hour of the day (0...23).
+    /// Blue hours (in `sleepHours`) mean system sleep is ON (.allowSystemSleep).
+    /// Other hours mean system sleep is OFF (.preventSystemSleep).
     func policy(atHour hour: Int) -> SleepPolicy? {
         guard isEnabled, isValid, (0..<Self.hoursPerDay).contains(hour) else {
             return nil
         }
-        return activeHours.contains(hour) ? .preventSystemSleep : .allowSystemSleep
+        return sleepHours.contains(hour) ? .allowSystemSleep : .preventSystemSleep
     }
 
     func policy(at date: Date, calendar: Calendar) -> SleepPolicy? {

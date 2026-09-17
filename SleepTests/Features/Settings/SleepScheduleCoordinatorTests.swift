@@ -7,7 +7,7 @@ import XCTest
 final class SleepScheduleCoordinatorTests: XCTestCase {
     func testStartingEnabledScheduleAppliesOnlyTheDuePolicy() {
         let store = ScheduleStoreSpy(schedule: enabledOvernightSchedule)
-        let controller = SchedulePolicyControllerSpy(currentPolicy: .allowSystemSleep)
+        let controller = SchedulePolicyControllerSpy(currentPolicy: .preventSystemSleep)
         let coordinator = makeCoordinator(
             store: store,
             controller: controller,
@@ -17,13 +17,13 @@ final class SleepScheduleCoordinatorTests: XCTestCase {
         coordinator.start()
 
         XCTAssertEqual(controller.currentPolicyRequests, 1)
-        XCTAssertEqual(controller.setRequests, [.preventSystemSleep])
-        XCTAssertEqual(controller.currentPolicy, .preventSystemSleep)
+        XCTAssertEqual(controller.setRequests, [.allowSystemSleep])
+        XCTAssertEqual(controller.currentPolicy, .allowSystemSleep)
     }
 
     func testStartingEnabledScheduleDoesNotWriteWhenPolicyAlreadyMatches() {
         let store = ScheduleStoreSpy(schedule: enabledOvernightSchedule)
-        let controller = SchedulePolicyControllerSpy(currentPolicy: .preventSystemSleep)
+        let controller = SchedulePolicyControllerSpy(currentPolicy: .allowSystemSleep)
         let coordinator = makeCoordinator(
             store: store,
             controller: controller,
@@ -53,7 +53,7 @@ final class SleepScheduleCoordinatorTests: XCTestCase {
 
     func testUpdatingTheSchedulePersistsItAndAppliesTheCurrentPolicy() throws {
         let store = ScheduleStoreSpy(schedule: .defaultSchedule)
-        let controller = SchedulePolicyControllerSpy(currentPolicy: .allowSystemSleep)
+        let controller = SchedulePolicyControllerSpy(currentPolicy: .preventSystemSleep)
         let coordinator = makeCoordinator(
             store: store,
             controller: controller,
@@ -63,7 +63,7 @@ final class SleepScheduleCoordinatorTests: XCTestCase {
         try coordinator.updateSchedule(enabledOvernightSchedule)
 
         XCTAssertEqual(store.savedSchedules, [enabledOvernightSchedule])
-        XCTAssertEqual(controller.setRequests, [.preventSystemSleep])
+        XCTAssertEqual(controller.setRequests, [.allowSystemSleep])
     }
 
     func testInvalidScheduleIsNotPersistedOrApplied() {
