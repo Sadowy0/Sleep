@@ -30,18 +30,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             sleepController: sleepPolicyController
         )
         self.scheduleCoordinator = scheduleCoordinator
-        settingsWindowController = SleepSettingsWindowController(
+        let settingsController = SleepSettingsWindowController(
             scheduleManager: scheduleCoordinator,
             loginItemManager: LoginItemController(),
             permissionManager: SystemSleepPermissionController()
         )
+        settingsWindowController = settingsController
         menuController = SleepMenuController(
             statusItem: item,
             sleepController: sleepPolicyController,
-            showSettings: { [weak self] in
-                guard let button = self?.statusItem?.button else { return }
-                self?.settingsWindowController?.showSettings(anchoredTo: button)
-            }
+            settingsController: settingsController
         )
         if !Self.isRunningUnitTests {
             scheduleCoordinator.start()
