@@ -1,63 +1,62 @@
 import Cocoa
 
-@MainActor
-final class LiquidGlassPanel: NSPanel {
-    override var canBecomeKey: Bool {
-        true
-    }
+// MARK: - Settings Item View
 
-    override var canBecomeMain: Bool {
-        true
-    }
-}
-
+/// A self-contained row that fills one NSMenuItem slot.
+/// Intrinsic width drives the menu's column width (280 pt min).
 @MainActor
-final class LiquidGlassView: NSVisualEffectView {
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        setupGlass()
+private final class SettingsItemView: NSView {
+    private static let menuItemWidth: CGFloat = 280
+    private static let hPad: CGFloat = 16
+    private static let vPad: CGFloat = 10
+
+    private let contentView: NSView
+
+    init(contentView: NSView) {
+        self.contentView = contentView
+        super.init(frame: .zero)
+        wantsLayer = true
+        addSubview(contentView)
+        contentView.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            contentView.leadingAnchor.constraint(
+                equalTo: leadingAnchor, constant: Self.hPad),
+            contentView.trailingAnchor.constraint(
+                equalTo: trailingAnchor, constant: -Self.hPad),
+            contentView.topAnchor.constraint(
+                equalTo: topAnchor, constant: Self.vPad),
+            contentView.bottomAnchor.constraint(
+                equalTo: bottomAnchor, constant: -Self.vPad),
+            widthAnchor.constraint(greaterThanOrEqualToConstant: Self.menuItemWidth)
+        ])
     }
 
     @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    private func setupGlass() {
-        material = .menu
-        blendingMode = .behindWindow
-        state = .active
-        wantsLayer = true
-
-        guard let layer else { return }
-        layer.cornerRadius = 16
-        layer.cornerCurve = .continuous
-        layer.masksToBounds = true
-        layer.borderWidth = 0.5
-        layer.borderColor = NSColor(white: 1.0, alpha: 0.16).cgColor
-    }
+    required init?(coder: NSCoder) { nil }
 }
 
+// MARK: - Settings NSMenu builder
+
+/// Builds a standalone NSMenu whose items carry custom NSView content
+/// (NSSwitch, HourTimelineView). The menu is presented via
+/// `popUp(positioning:at:in:)` anchored directly below the status bar button,
+/// matching exactly where NSMenu positions its own menus.
 @MainActor
-final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate {
+final class SleepSettingsWindowController: NSObject {
     private let scheduleSection: SleepScheduleSettingsSection
     private let loginItemSection: SleepLoginItemSettingsSection
     private let permissionSection: SleepPermissionSettingsSection
-    private let loginSeparator = SleepSettingsSectionLayout.separator()
-    private let permissionSeparator = SleepSettingsSectionLayout.separator()
-    private weak var anchorButton: NSButton?
+    private let errorPresenter = SleepSettingsErrorPresenter()
+
+    // The NSMenu shown when the user opens settings
+    private let settingsMenu = NSMenu()
 
     init(
         scheduleManager: any SleepScheduleManaging,
         loginItemManager: any LoginItemManaging,
         permissionManager: any SystemSleepPermissionManaging
     ) {
-        let settingsWindow = Self.makeWindow()
-        let errorPresenter = SleepSettingsErrorPresenter(window: settingsWindow)
-
-        scheduleSection = SleepScheduleSettingsSection(
-            scheduleManager: scheduleManager
-        )
+        scheduleSection = SleepScheduleSettingsSection(scheduleManager: scheduleManager)
         loginItemSection = SleepLoginItemSettingsSection(
             loginItemManager: loginItemManager,
             errorPresenter: errorPresenter
@@ -66,212 +65,68 @@ final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate 
             permissionManager: permissionManager,
             errorPresenter: errorPresenter
         )
-
-        super.init(window: settingsWindow)
-        settingsWindow.delegate = self
-        buildWindowContents()
-        setupCallbacks()
+        super.init()
+        buildMenu()
     }
 
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Opens the settings window positioned directly where the menu opened under the status item.
+    /// Shows the settings menu anchored under `button`, exactly where
+    /// NSMenu places its standard menus.
     func showSettings(anchoredTo button: NSButton) {
-        anchorButton = button
-        button.isHighlighted = true
-
         scheduleSection.reload()
         loginItemSection.reload()
         permissionSection.reload()
+        updatePermissionVisibility(animated: false)
 
-        if let window, let glass = window.contentView, let buttonWindow = button.window {
-            glass.layoutSubtreeIfNeeded()
-            let fitting = glass.fittingSize
-            let width = max(fitting.width, 280)
-            let height = max(fitting.height, 60)
-            window.setContentSize(NSSize(width: width, height: height))
-
-            let buttonRectInWindow = button.convert(button.bounds, to: nil)
-            let buttonScreenFrame = buttonWindow.convertToScreen(buttonRectInWindow)
-            let screen = buttonWindow.screen ?? NSScreen.main
-            let screenFrame = screen?.visibleFrame ?? buttonScreenFrame
-
-            // Center window horizontally under status icon button, matching NSMenu position
-            let preferredX = buttonScreenFrame.midX - (width / 2.0)
-            let x = min(max(screenFrame.minX + 8, preferredX), screenFrame.maxX - width - 8)
-            let y = buttonScreenFrame.minY
-
-            window.setFrameTopLeftPoint(NSPoint(x: x, y: y))
-            window.invalidateShadow()
-        }
-
-        showWindow(nil)
-        window?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-    }
-
-    // MARK: - NSWindowDelegate
-
-    func windowDidResignKey(_ notification: Notification) {
-        anchorButton?.isHighlighted = false
-        anchorButton = nil
-        window?.close()
+        // Position: bottom-left of the button (same as NSMenu anchor)
+        let pt = NSPoint(x: 0, y: button.bounds.height + 4)
+        settingsMenu.popUp(positioning: nil, at: pt, in: button)
     }
 
     // MARK: - Private
 
-    private static func makeWindow() -> NSWindow {
-        let window = LiquidGlassPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 280, height: 180),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
-        window.isReleasedWhenClosed = false
-        window.backgroundColor = .clear
-        window.isOpaque = false
-        window.hasShadow = true
-        window.level = .popUpMenu
-        window.collectionBehavior = [.transient, .ignoresCycle, .moveToActiveSpace]
-        return window
-    }
+    private func buildMenu() {
+        settingsMenu.autoenablesItems = false
 
-    private func buildWindowContents() {
-        guard let window else { return }
+        // --- Daily Schedule row ---
+        let scheduleItem = NSMenuItem()
+        scheduleItem.view = SettingsItemView(contentView: scheduleSection)
+        scheduleItem.isEnabled = false  // interactive controls in view handle actions
+        settingsMenu.addItem(scheduleItem)
 
-        let glass = LiquidGlassView()
-        window.contentView = glass
+        // --- separator ---
+        settingsMenu.addItem(.separator())
 
-        let contentStack = NSStackView()
-        contentStack.orientation = .vertical
-        contentStack.alignment = .leading
-        contentStack.spacing = 12
-        contentStack.translatesAutoresizingMaskIntoConstraints = false
-        glass.addSubview(contentStack)
+        // --- Start at login row ---
+        let loginItem = NSMenuItem()
+        loginItem.view = SettingsItemView(contentView: loginItemSection)
+        loginItem.isEnabled = false
+        settingsMenu.addItem(loginItem)
 
-        contentStack.addArrangedSubview(scheduleSection)
-        scheduleSection.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
+        // --- Permission row (hidden when not needed) ---
+        let permSeparator = NSMenuItem.separator()
+        let permItem = NSMenuItem()
+        permItem.view = SettingsItemView(contentView: permissionSection)
+        permItem.isEnabled = false
 
-        contentStack.addArrangedSubview(loginSeparator)
-        loginSeparator.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
+        settingsMenu.addItem(permSeparator)
+        settingsMenu.addItem(permItem)
 
-        contentStack.addArrangedSubview(loginItemSection)
-        loginItemSection.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
-
-        contentStack.addArrangedSubview(permissionSeparator)
-        permissionSeparator.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
-
-        contentStack.addArrangedSubview(permissionSection)
-        permissionSection.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
-
-        // Permission starts hidden if ready
-        permissionSection.isHidden = true
-        permissionSeparator.isHidden = true
-
-        let hPad: CGFloat = 16
-        let vPad: CGFloat = 14
-        NSLayoutConstraint.activate([
-            contentStack.leadingAnchor.constraint(equalTo: glass.leadingAnchor, constant: hPad),
-            contentStack.trailingAnchor.constraint(equalTo: glass.trailingAnchor, constant: -hPad),
-            contentStack.topAnchor.constraint(equalTo: glass.topAnchor, constant: vPad),
-            contentStack.bottomAnchor.constraint(equalTo: glass.bottomAnchor, constant: -vPad)
-        ])
-
-        glass.layoutSubtreeIfNeeded()
-        window.setContentSize(glass.fittingSize)
-        window.invalidateShadow()
-    }
-
-    private func setupCallbacks() {
-        scheduleSection.onRequestAnimatedToggle = { [weak self] isEnabled in
-            self?.animateScheduleVisibility(to: isEnabled)
-        }
-
-        scheduleSection.onLayoutChange = { [weak self] in
-            self?.resizeWindowToFit(animated: true)
-        }
-
-        permissionSection.onStatusChange = { [weak self] status in
+        // Observe permission status to show/hide items
+        permissionSection.onStatusChange = { [weak self, weak permSeparator, weak permItem] status in
             guard let self else { return }
             let isReady = (status == .ready)
-            self.permissionSection.isHidden = isReady
-            self.permissionSeparator.isHidden = isReady
-            self.resizeWindowToFit(animated: false)
+            permSeparator?.isHidden = isReady
+            permItem?.isHidden = isReady
+            self.updatePermissionVisibility(animated: false)
         }
+
+        // Start with permission section hidden
+        permSeparator.isHidden = true
+        permItem.isHidden = true
     }
 
-    private func animateScheduleVisibility(to isEnabled: Bool) {
-        guard let window, let glass = window.contentView else { return }
-
-        let timeline = scheduleSection.timelineView
-        let oldHeight = window.frame.height
-
-        if isEnabled {
-            // Expand: unhide with alpha 0, compute target, then smoothly animate frame & alpha together
-            timeline.alphaValue = 0.0
-            timeline.isHidden = false
-            glass.layoutSubtreeIfNeeded()
-
-            let targetSize = glass.fittingSize
-            let heightDiff = targetSize.height - oldHeight
-            var targetFrame = window.frame
-            targetFrame.origin.y -= heightDiff
-            targetFrame.size.height = targetSize.height
-            targetFrame.size.width = max(targetSize.width, 280)
-
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.22
-                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                context.allowsImplicitAnimation = true
-                window.animator().setFrame(targetFrame, display: true)
-                timeline.animator().alphaValue = 1.0
-            } completionHandler: {
-                DispatchQueue.main.async {
-                    window.invalidateShadow()
-                }
-            }
-        } else {
-            // Collapse: compute target when hidden, keep visible for fade-out, then animate frame & alpha together
-            timeline.isHidden = true
-            glass.layoutSubtreeIfNeeded()
-            let targetSize = glass.fittingSize
-            timeline.isHidden = false
-
-            let heightDiff = targetSize.height - oldHeight
-            var targetFrame = window.frame
-            targetFrame.origin.y -= heightDiff
-            targetFrame.size.height = targetSize.height
-            targetFrame.size.width = max(targetSize.width, 280)
-
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.18
-                context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                context.allowsImplicitAnimation = true
-                window.animator().setFrame(targetFrame, display: true)
-                timeline.animator().alphaValue = 0.0
-            } completionHandler: {
-                DispatchQueue.main.async {
-                    timeline.isHidden = true
-                    window.invalidateShadow()
-                }
-            }
-        }
-    }
-
-    private func resizeWindowToFit(animated: Bool) {
-        guard let window, let glass = window.contentView else { return }
-        glass.layoutSubtreeIfNeeded()
-        let targetSize = glass.fittingSize
-        var frame = window.frame
-        let oldHeight = frame.height
-        let heightDiff = targetSize.height - oldHeight
-        frame.origin.y -= heightDiff
-        frame.size.height = targetSize.height
-        frame.size.width = max(targetSize.width, 280)
-        window.setFrame(frame, display: true, animate: animated)
-        window.invalidateShadow()
+    private func updatePermissionVisibility(animated: Bool) {
+        // nothing extra needed — isHidden on NSMenuItem controls visibility
+        _ = animated
     }
 }
