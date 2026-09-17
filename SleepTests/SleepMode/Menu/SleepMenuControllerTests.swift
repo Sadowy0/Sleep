@@ -71,7 +71,7 @@ final class SleepMenuControllerTests: XCTestCase {
         let items = controller.contextMenuItems
         XCTAssertEqual(items.count, 1)
         XCTAssertEqual(items.first?.title, SleepModeStrings.quit)
-        XCTAssertEqual(items.first?.keyEquivalent, "q")
+        XCTAssertEqual(items.first?.keyEquivalent, "")
         XCTAssertEqual(items.first?.action, #selector(SleepMenuController.quitApp))
         withExtendedLifetime(controller) {}
     }

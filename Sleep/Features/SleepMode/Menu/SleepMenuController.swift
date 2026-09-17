@@ -108,7 +108,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
         quitItem.title = SleepModeStrings.quit
         quitItem.target = self
         quitItem.action = #selector(quitApp)
-        quitItem.keyEquivalent = "q"
+        quitItem.keyEquivalent = ""
         contextMenu.addItem(quitItem)
     }
 
