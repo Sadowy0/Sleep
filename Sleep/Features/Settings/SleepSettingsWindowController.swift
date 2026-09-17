@@ -2,9 +2,14 @@ import Cocoa
 
 // MARK: - Settings NSMenu builder
 
-/// Builds a standalone NSMenu whose items carry custom NSView content
-/// (NSSwitch, HourTimelineView). The menu is presented via
-/// `popUp(positioning:at:in:)` anchored directly below the status bar button.
+/// Builds a fresh NSMenu on each opening, with items whose views carry
+/// interactive AppKit controls (NSSwitch, HourTimelineView).
+///
+/// Key sizing rule: NSMenuItem reads `item.view.frame.size` directly.
+/// The wrapper view uses a concrete frame (TAMR=true) while the section
+/// inside uses Auto Layout (TAMR=false). We pin only leading/trailing/top
+/// of the section to the wrapper — **no bottom pin** — then let NSStackView's
+/// internal layout determine the section height before reading `frame.height`.
 @MainActor
 final class SleepSettingsWindowController: NSObject {
     private let scheduleSection: SleepScheduleSettingsSection
@@ -12,17 +17,17 @@ final class SleepSettingsWindowController: NSObject {
     private let permissionSection: SleepPermissionSettingsSection
     private let errorPresenter = SleepSettingsErrorPresenter()
 
-    private static let menuWidth: CGFloat = 280
-    private static let hPad: CGFloat = 16
-    private static let vPad: CGFloat = 10
+    private static let menuWidth: CGFloat = 312
+    private static let hPad:      CGFloat = 16
+    private static let vPad:      CGFloat = 11
 
     init(
         scheduleManager: any SleepScheduleManaging,
         loginItemManager: any LoginItemManaging,
         permissionManager: any SystemSleepPermissionManaging
     ) {
-        scheduleSection = SleepScheduleSettingsSection(scheduleManager: scheduleManager)
-        loginItemSection = SleepLoginItemSettingsSection(
+        scheduleSection   = SleepScheduleSettingsSection(scheduleManager: scheduleManager)
+        loginItemSection  = SleepLoginItemSettingsSection(
             loginItemManager: loginItemManager,
             errorPresenter: errorPresenter
         )
@@ -33,8 +38,8 @@ final class SleepSettingsWindowController: NSObject {
         super.init()
     }
 
-    /// Shows the settings menu anchored under `button`. Deferred to the next
-    /// runloop cycle so the main NSMenu can fully close its tracking loop first.
+    /// Shows the settings menu anchored under `button`. Deferred one runloop
+    /// turn so the main NSMenu can finish its close tracking first.
     func showSettings(anchoredTo button: NSButton) {
         scheduleSection.reload()
         loginItemSection.reload()
@@ -42,31 +47,22 @@ final class SleepSettingsWindowController: NSObject {
 
         DispatchQueue.main.async { [weak self, weak button] in
             guard let self, let button else { return }
-            let menu = self.buildFreshMenu()
-            let pt = NSPoint(x: 0, y: button.bounds.height + 4)
+            let menu = self.buildMenu()
+            let pt   = NSPoint(x: 0, y: button.bounds.height + 4)
             menu.popUp(positioning: nil, at: pt, in: button)
         }
     }
 
     // MARK: - Private
 
-    /// Builds a fresh NSMenu every time settings are opened, with properly
-    /// sized item views. NSMenuItem reads item.view.frame.size.height directly,
-    /// so each wrapper view must have a concrete frame before being added.
-    private func buildFreshMenu() -> NSMenu {
+    private func buildMenu() -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
 
-        // Daily Schedule
         menu.addItem(makeItem(for: scheduleSection))
-
-        // Separator
         menu.addItem(.separator())
-
-        // Start at login
         menu.addItem(makeItem(for: loginItemSection))
 
-        // Permission (only when needed)
         if !permissionSection.isHidden {
             menu.addItem(.separator())
             menu.addItem(makeItem(for: permissionSection))
@@ -75,34 +71,42 @@ final class SleepSettingsWindowController: NSObject {
         return menu
     }
 
-    /// Wraps `section` in a padded view whose frame is set to the content's
-    /// computed size — required so NSMenu reads the correct item height.
+    /// Wraps `section` in a concrete-frame view sized to fit its content.
+    ///
+    /// Layout contract:
+    ///  - wrapper: TAMR=true, frame width = menuWidth, height computed below
+    ///  - section: TAMR=false, pinned leading/trailing/top to wrapper + padding
+    ///    (no bottom pin — height is resolved from NSStackView's own AL)
+    ///  - After `layoutSubtreeIfNeeded()` the section's frame.height reflects
+    ///    all arranged subviews (including HourTimelineView when visible).
     private func makeItem(for section: NSView) -> NSMenuItem {
-        let hPad = Self.hPad
-        let vPad = Self.vPad
+        let hPad  = Self.hPad
+        let vPad  = Self.vPad
         let width = Self.menuWidth
 
-        let wrapper = NSView()
+        // Wrapper: frame-based (TAMR=true), authoritative width for NSMenu
+        let wrapper = NSView(frame: NSRect(x: 0, y: 0, width: width, height: 0))
+
+        // Section: pure Auto Layout inside the wrapper
         section.translatesAutoresizingMaskIntoConstraints = false
         wrapper.addSubview(section)
         NSLayoutConstraint.activate([
             section.leadingAnchor.constraint(equalTo: wrapper.leadingAnchor, constant: hPad),
             section.trailingAnchor.constraint(equalTo: wrapper.trailingAnchor, constant: -hPad),
             section.topAnchor.constraint(equalTo: wrapper.topAnchor, constant: vPad),
-            section.bottomAnchor.constraint(equalTo: wrapper.bottomAnchor, constant: -vPad),
+            // NO bottom anchor — section determines its own height via NSStackView
         ])
 
-        // Give the wrapper a concrete width so Auto Layout can compute height
-        wrapper.frame = NSRect(x: 0, y: 0, width: width, height: 0)
-        let widthConstraint = wrapper.widthAnchor.constraint(equalToConstant: width)
-        widthConstraint.isActive = true
+        // Run layout. NSStackView resolves arranged-subview heights here.
         wrapper.layoutSubtreeIfNeeded()
-        let fittedHeight = max(wrapper.fittingSize.height, vPad * 2 + 22)
-        widthConstraint.isActive = false  // let NSMenu manage width itself
-        wrapper.frame = NSRect(x: 0, y: 0, width: width, height: fittedHeight)
+
+        // Read section's computed height and size the wrapper accordingly.
+        let sectionH  = section.frame.height
+        let wrapperH  = max(sectionH + vPad * 2, vPad * 2 + 24)
+        wrapper.frame = NSRect(x: 0, y: 0, width: width, height: wrapperH)
 
         let item = NSMenuItem()
-        item.view = wrapper
+        item.view  = wrapper
         item.isEnabled = true
         return item
     }
