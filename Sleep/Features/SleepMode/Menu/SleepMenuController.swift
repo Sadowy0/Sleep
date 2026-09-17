@@ -9,13 +9,17 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
         case unavailable
     }
 
+    private enum MenuPresentation: Equatable {
+        case main
+        case quit
+    }
+
     private let statusItem: NSStatusItem
     private let sleepController: any SleepPolicyControlling
     private let iconPresenter: any SleepStatusPresenting
     private let failureAlertPresenter: @MainActor (String, String) -> Void
     private let showSettings: @MainActor () -> Void
     private let menu = NSMenu()
-    private let contextMenu = NSMenu()
     private let primaryItem = NSMenuItem()
     private let settingsItem = NSMenuItem()
     private let quitItem = NSMenuItem()
@@ -23,6 +27,11 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
     private var lastVerifiedPolicy: SleepPolicy?
     private var requestGeneration = 0
     private let monitorHolder = EventMonitorHolder()
+    private var menuPresentation: MenuPresentation = .main
+    private var renderedMenuPresentation: MenuPresentation?
+    private var pendingMainMenuOpen = false
+    private var pendingRightClickMenuOpen = false
+    private var menuIsOpen = false
 
     init(
         statusItem: NSStatusItem,
@@ -39,29 +48,71 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
         self.failureAlertPresenter = failureAlertPresenter
         super.init()
 
-        buildMenu()
-        buildContextMenu()
-        setupRightClickMonitor()
+        menu.delegate = self
+        statusItem.menu = menu
+        configureQuitItem()
+        rebuildMenu(for: .main)
+        setupClickMonitors()
         render()
         refreshPolicy()
     }
 
+    private func configureQuitItem() {
+        quitItem.title = SleepModeStrings.quit
+        quitItem.target = self
+        quitItem.action = #selector(quitApp)
+        quitItem.keyEquivalent = ""
+    }
+
     deinit {
-        if let monitor = monitorHolder.monitor {
-            NSEvent.removeMonitor(monitor)
+        if let rightClickMonitor = monitorHolder.rightClickMonitor {
+            NSEvent.removeMonitor(rightClickMonitor)
+        }
+        if let leftClickMonitor = monitorHolder.leftClickMonitor {
+            NSEvent.removeMonitor(leftClickMonitor)
         }
     }
 
     func menuWillOpen(_ menu: NSMenu) {
-        if menu == self.menu {
-            refreshPolicy()
-        }
+        guard menu === self.menu else { return }
+        pendingRightClickMenuOpen = false
+        menuIsOpen = true
         statusItem.button?.isHighlighted = true
+        if menuPresentation == .quit {
+            rebuildMenu(for: .quit)
+            return
+        }
+        rebuildMenu(for: .main)
+        refreshPolicy()
     }
 
     func menuDidClose(_ menu: NSMenu) {
+        guard menu === self.menu else { return }
+        let reopenPresentation: MenuPresentation?
+        if pendingMainMenuOpen {
+            reopenPresentation = .main
+        } else if pendingRightClickMenuOpen {
+            reopenPresentation = .quit
+        } else if menuPresentation == .quit, currentEventIsLeftClickOnStatusItem() {
+            reopenPresentation = .main
+        } else {
+            reopenPresentation = nil
+        }
+        pendingMainMenuOpen = false
+        pendingRightClickMenuOpen = false
+        menuIsOpen = false
         statusItem.button?.isHighlighted = false
         statusItem.button?.needsDisplay = true
+        if let reopenPresentation {
+            menuPresentation = reopenPresentation
+            rebuildMenu(for: reopenPresentation)
+            DispatchQueue.main.async { [weak self] in
+                self?.openMenu(reopenPresentation)
+            }
+        } else {
+            menuPresentation = .main
+            rebuildMenu(for: .main)
+        }
     }
 
     private var effectivePolicy: SleepPolicy {
@@ -86,45 +137,105 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
         }
     }
 
-    private func buildMenu() {
-        menu.delegate = self
+    private func rebuildMenu(for presentation: MenuPresentation = .main) {
+        switch presentation {
+        case .quit:
+            guard renderedMenuPresentation != .quit else { return }
+            menu.removeAllItems()
+            quitItem.title = SleepModeStrings.quit
+            quitItem.target = self
+            quitItem.action = #selector(quitApp)
+            quitItem.keyEquivalent = ""
+            menu.addItem(quitItem)
+            renderedMenuPresentation = .quit
 
-        primaryItem.target = self
-        primaryItem.action = #selector(primaryAction)
-        menu.addItem(primaryItem)
-        menu.addItem(.separator())
-
-        settingsItem.title = SleepModeStrings.settings
-        settingsItem.target = self
-        settingsItem.action = #selector(showSettingsView)
-        menu.addItem(settingsItem)
-
-        statusItem.menu = menu
+        case .main:
+            guard renderedMenuPresentation != .main else { return }
+            menu.removeAllItems()
+            primaryItem.target = self
+            primaryItem.action = #selector(primaryAction)
+            menu.addItem(primaryItem)
+            menu.addItem(.separator())
+            settingsItem.title = SleepModeStrings.settings
+            settingsItem.target = self
+            settingsItem.action = #selector(showSettingsView)
+            menu.addItem(settingsItem)
+            renderedMenuPresentation = .main
+            render()
+        }
     }
 
-    private func buildContextMenu() {
-        contextMenu.delegate = self
-
-        quitItem.title = SleepModeStrings.quit
-        quitItem.target = self
-        quitItem.action = #selector(quitApp)
-        quitItem.keyEquivalent = ""
-        contextMenu.addItem(quitItem)
+    private func openMenu(_ presentation: MenuPresentation) {
+        menuPresentation = presentation
+        if menuIsOpen {
+            rebuildMenu(for: presentation)
+            menu.update()
+            return
+        }
+        rebuildMenu(for: presentation)
+        statusItem.button?.performClick(nil)
     }
 
-    private func setupRightClickMonitor() {
-        monitorHolder.monitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { [weak self] event in
-            guard let self, let button = self.statusItem.button, event.window == button.window else {
+    private func setupClickMonitors() {
+        monitorHolder.rightClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { [weak self] event in
+            guard let self else { return event }
+            let isRightClick = (event.type == .rightMouseDown)
+                || (event.type == .leftMouseDown && event.modifierFlags.contains(.control))
+            guard isRightClick, self.isEventInsideStatusItem(event), self.statusItem.button != nil else {
                 return event
             }
-            let isRightClick = (event.type == .rightMouseDown)
-                || (event.modifierFlags.contains(.control))
-            if isRightClick {
-                self.contextMenu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 4), in: button)
-                return nil
+            if self.menuIsOpen {
+                self.pendingRightClickMenuOpen = true
+                self.menuPresentation = .quit
+                self.rebuildMenu(for: .quit)
+                self.menu.update()
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.menuIsOpen else { return }
+                    self.pendingRightClickMenuOpen = false
+                }
+            } else {
+                self.openMenu(.quit)
             }
-            return event
+            return nil
         }
+
+        monitorHolder.leftClickMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            guard let self,
+                  !event.modifierFlags.contains(.control),
+                  self.menuIsOpen,
+                  self.menuPresentation == .quit,
+                  self.isEventInsideStatusItem(event) else { return event }
+            self.pendingMainMenuOpen = true
+            self.menuPresentation = .main
+            self.rebuildMenu(for: .main)
+            self.menu.update()
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.menuIsOpen else { return }
+                self.pendingMainMenuOpen = false
+            }
+            return nil
+        }
+    }
+
+    private func currentEventIsLeftClickOnStatusItem() -> Bool {
+        guard let event = NSApp.currentEvent,
+              !event.modifierFlags.contains(.control),
+              event.type == .leftMouseDown || event.type == .leftMouseUp else {
+            return false
+        }
+        return isEventInsideStatusItem(event)
+    }
+
+    private func isEventInsideStatusItem(_ event: NSEvent) -> Bool {
+        guard let button = statusItem.button, let host = button.window else { return false }
+        let screenPoint: NSPoint
+        if let eventWindow = event.window {
+            screenPoint = eventWindow.convertPoint(toScreen: event.locationInWindow)
+        } else {
+            screenPoint = NSEvent.mouseLocation
+        }
+        let buttonFrame = host.convertToScreen(button.convert(button.bounds, to: nil))
+        return buttonFrame.contains(screenPoint)
     }
 
     @objc private func primaryAction() {
@@ -136,7 +247,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
     }
 
     var contextMenuItems: [NSMenuItem] {
-        contextMenu.items
+        [quitItem]
     }
 
     @objc func quitApp() {
@@ -256,6 +367,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
 }
 
 private final class EventMonitorHolder: @unchecked Sendable {
-    var monitor: Any?
+    var rightClickMonitor: Any?
+    var leftClickMonitor: Any?
 }
 
