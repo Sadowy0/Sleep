@@ -20,7 +20,7 @@ enum SleepSettingsSectionLayout {
     static func makeTimeRow(title: String, picker: NSDatePicker) -> NSStackView {
         let label = NSTextField(labelWithString: title)
         label.alignment = .right
-        label.widthAnchor.constraint(equalToConstant: 148).isActive = true
+        label.widthAnchor.constraint(equalToConstant: 96).isActive = true
 
         let row = NSStackView(views: [label, picker])
         row.orientation = .horizontal

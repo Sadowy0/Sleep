@@ -64,7 +64,7 @@ final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate 
 
     private static func makeWindow() -> NSWindow {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 380, height: 300),
+            contentRect: NSRect(x: 0, y: 0, width: 270, height: 200),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -105,11 +105,17 @@ final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate 
             }
         }
 
+        let hPad: CGFloat = 20
+        let vPad: CGFloat = 24
         NSLayoutConstraint.activate([
-            contentStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 22),
-            contentStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -22),
-            contentStack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 28),
-            contentStack.bottomAnchor.constraint(lessThanOrEqualTo: contentView.bottomAnchor, constant: -20)
+            contentStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: hPad),
+            contentStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -hPad),
+            contentStack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: vPad),
+            contentStack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -vPad)
         ])
+
+        // Resize window height to exactly fit the content
+        contentView.layoutSubtreeIfNeeded()
+        window.setContentSize(contentView.fittingSize)
     }
 }

@@ -69,8 +69,8 @@
     },
     "sleep.settings.schedule.title" : {
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Schedule" } },
-        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Harmonogram" } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Daily Schedule" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Codzienny harmonogram" } }
       }
     },
     "sleep.settings.schedule.enable" : {
@@ -81,14 +81,14 @@
     },
     "sleep.settings.schedule.turnOffAt" : {
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Turn off sleep at" } },
-        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Wyłącz uśpienie o" } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Turn off at" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Wyłącz o" } }
       }
     },
     "sleep.settings.schedule.turnOnAt" : {
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Turn on sleep at" } },
-        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Włącz uśpienie o" } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Turn on at" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Włącz o" } }
       }
     },
     "sleep.settings.schedule.description" : {
@@ -183,14 +183,14 @@
     },
     "sleep.settings.permission.ready" : {
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Ready — future changes do not require a password." } },
-        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Gotowe — kolejne zmiany nie wymagają hasła." } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Ready" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Gotowe" } }
       }
     },
     "sleep.settings.permission.needsRepair" : {
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Needs repair — authorise once to make future changes password-free." } },
-        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Wymaga naprawy — potwierdź raz, aby kolejne zmiany nie wymagały hasła." } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "1. Click Repair below\n2. Enter your administrator password" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "1. Kliknij Napraw poniżej\n2. Podaj hasło administratora" } }
       }
     },
     "sleep.settings.permission.repair" : {

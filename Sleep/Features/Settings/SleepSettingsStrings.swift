@@ -10,7 +10,7 @@ enum SleepSettingsStrings {
     }
 
     static var scheduleTitle: String {
-        String(localized: "sleep.settings.schedule.title", defaultValue: "Schedule")
+        String(localized: "sleep.settings.schedule.title", defaultValue: "Daily Schedule")
     }
 
     static var enableSchedule: String {
@@ -18,11 +18,11 @@ enum SleepSettingsStrings {
     }
 
     static var turnOffSleepAt: String {
-        String(localized: "sleep.settings.schedule.turnOffAt", defaultValue: "Turn off sleep at")
+        String(localized: "sleep.settings.schedule.turnOffAt", defaultValue: "Turn off at")
     }
 
     static var turnOnSleepAt: String {
-        String(localized: "sleep.settings.schedule.turnOnAt", defaultValue: "Turn on sleep at")
+        String(localized: "sleep.settings.schedule.turnOnAt", defaultValue: "Turn on at")
     }
 
     static var scheduleDescription: String {

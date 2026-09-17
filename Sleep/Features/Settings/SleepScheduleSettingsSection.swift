@@ -37,20 +37,7 @@ final class SleepScheduleSettingsSection: NSStackView {
         errorLabel.textColor = .systemRed
         errorLabel.isHidden = true
 
-        SleepSettingsSectionLayout.configureSection(
-            self,
-            title: SleepSettingsStrings.scheduleTitle,
-            views: [
-                SleepSettingsSectionLayout.makeToggleRow(
-                    toggle: scheduleToggle,
-                    title: SleepSettingsStrings.enableSchedule
-                ),
-                timesSeparator,
-                turnOffRow,
-                turnOnRow,
-                errorLabel
-            ]
-        )
+        buildLayout()
     }
 
     @available(*, unavailable)
@@ -65,6 +52,34 @@ final class SleepScheduleSettingsSection: NSStackView {
         turnOnSleepPicker.dateValue = date(forMinute: schedule.turnOnSleepMinute)
         updateVisibility()
         errorLabel.isHidden = true
+    }
+
+    private func buildLayout() {
+        orientation = .vertical
+        alignment = .leading
+        spacing = 8
+
+        // Header row: "Daily Schedule" [title left, stretched] [switch right]
+        let titleLabel = NSTextField(labelWithString: SleepSettingsStrings.scheduleTitle)
+        titleLabel.font = .systemFont(ofSize: 13, weight: .semibold)
+        titleLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+
+        let headerRow = NSStackView(views: [titleLabel, scheduleToggle])
+        headerRow.orientation = .horizontal
+        headerRow.alignment = .centerY
+        headerRow.distribution = .fill
+        addArrangedSubview(headerRow)
+        headerRow.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
+
+        // Time-picker controls (hidden when schedule off)
+        addArrangedSubview(timesSeparator)
+        timesSeparator.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
+        addArrangedSubview(turnOffRow)
+        turnOffRow.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
+        addArrangedSubview(turnOnRow)
+        turnOnRow.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
+        addArrangedSubview(errorLabel)
+        errorLabel.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
     }
 
     private func configureControls() {
@@ -85,9 +100,7 @@ final class SleepScheduleSettingsSection: NSStackView {
         timesSeparator.isHidden = !scheduleEnabled
         turnOffRow.isHidden = !scheduleEnabled
         turnOnRow.isHidden = !scheduleEnabled
-        if !scheduleEnabled {
-            errorLabel.isHidden = true
-        }
+        if !scheduleEnabled { errorLabel.isHidden = true }
     }
 
     @objc private func scheduleFieldsChanged() {
@@ -103,7 +116,6 @@ final class SleepScheduleSettingsSection: NSStackView {
             return
         }
         errorLabel.isHidden = true
-
         let schedule = SleepSchedule(
             isEnabled: scheduleToggle.state == .on,
             turnOffSleepMinute: selectedTurnOffSleepMinute,
@@ -112,13 +124,8 @@ final class SleepScheduleSettingsSection: NSStackView {
         try? scheduleManager.updateSchedule(schedule)
     }
 
-    private var selectedTurnOffSleepMinute: Int {
-        minute(from: turnOffSleepPicker.dateValue)
-    }
-
-    private var selectedTurnOnSleepMinute: Int {
-        minute(from: turnOnSleepPicker.dateValue)
-    }
+    private var selectedTurnOffSleepMinute: Int { minute(from: turnOffSleepPicker.dateValue) }
+    private var selectedTurnOnSleepMinute: Int { minute(from: turnOnSleepPicker.dateValue) }
 
     private func minute(from date: Date) -> Int {
         let components = calendar.dateComponents([.hour, .minute], from: date)
@@ -126,11 +133,6 @@ final class SleepScheduleSettingsSection: NSStackView {
     }
 
     private func date(forMinute minute: Int) -> Date {
-        calendar.date(
-            bySettingHour: minute / 60,
-            minute: minute % 60,
-            second: 0,
-            of: Date()
-        ) ?? Date()
+        calendar.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: Date()) ?? Date()
     }
 }
