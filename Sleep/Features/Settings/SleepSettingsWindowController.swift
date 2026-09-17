@@ -1,7 +1,7 @@
 import Cocoa
 
 @MainActor
-final class SleepSettingsWindowController: NSWindowController {
+final class SleepSettingsWindowController: NSWindowController, NSWindowDelegate {
     private let scheduleSection: SleepScheduleSettingsSection
     private let loginItemSection: SleepLoginItemSettingsSection
     private let permissionSection: SleepPermissionSettingsSection
@@ -29,6 +29,7 @@ final class SleepSettingsWindowController: NSWindowController {
         )
 
         super.init(window: settingsWindow)
+        settingsWindow.delegate = self
         buildWindowContents()
     }
 
@@ -72,6 +73,12 @@ final class SleepSettingsWindowController: NSWindowController {
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         return window
+    }
+
+    // MARK: - NSWindowDelegate
+
+    func windowDidResignKey(_ notification: Notification) {
+        window?.close()
     }
 
     private func buildWindowContents() {
