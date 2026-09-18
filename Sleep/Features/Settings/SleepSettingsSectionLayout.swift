@@ -18,6 +18,7 @@ final class CompactToggleSwitch: NSControl {
 
     var state: NSControl.StateValue = .off {
         didSet {
+            setAccessibilityValue(state == .on ? "1" : "0")
             updateVisuals(animated: true)
         }
     }
@@ -33,12 +34,14 @@ final class CompactToggleSwitch: NSControl {
     private func setup() {
         wantsLayer = true
         layer?.masksToBounds = false
+        setAccessibilityRole(.checkBox)
+        setAccessibilityValue(state == .on ? "1" : "0")
 
         trackLayer.frame = NSRect(x: 0, y: 0, width: trackWidth, height: trackHeight)
         trackLayer.cornerRadius = trackHeight / 2.0
         trackLayer.masksToBounds = true
         trackLayer.borderWidth = 0.5
-        trackLayer.borderColor = NSColor(white: 1.0, alpha: 0.16).cgColor
+        updateBorderColor()
         layer?.addSublayer(trackLayer)
 
         thumbLayer.bounds = CGRect(x: 0, y: 0, width: thumbSize, height: thumbSize)
@@ -53,10 +56,56 @@ final class CompactToggleSwitch: NSControl {
         updateVisuals(animated: false)
     }
 
+    override func isAccessibilityElement() -> Bool {
+        true
+    }
+
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        .checkBox
+    }
+
+    override func accessibilityValue() -> Any? {
+        state == .on ? 1 : 0
+    }
+
+    override func drawFocusRingMask() {
+        let path = NSBezierPath(
+            roundedRect: bounds.insetBy(dx: -1, dy: -1),
+            xRadius: (trackHeight / 2.0) + 1,
+            yRadius: (trackHeight / 2.0) + 1
+        )
+        path.fill()
+    }
+
+    override var focusRingMaskBounds: NSRect {
+        bounds.insetBy(dx: -1, dy: -1)
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        if isEnabled {
+            addCursorRect(bounds, cursor: .pointingHand)
+        }
+    }
+
     override func layout() {
         super.layout()
         trackLayer.frame = NSRect(x: 0, y: 0, width: trackWidth, height: trackHeight)
+        updateBorderColor()
         updateVisuals(animated: false)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateBorderColor()
+        updateVisuals(animated: false)
+    }
+
+    private func updateBorderColor() {
+        let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        trackLayer.borderColor = isDark
+            ? NSColor(white: 1.0, alpha: 0.16).cgColor
+            : NSColor(white: 0.0, alpha: 0.12).cgColor
     }
 
     private var thumbOnX: CGFloat {
@@ -75,7 +124,11 @@ final class CompactToggleSwitch: NSControl {
         let isOn = (state == .on)
         let targetX = isOn ? thumbOnX : thumbOffX
         let targetPos = CGPoint(x: targetX, y: thumbY)
-        let targetColor = isOn ? NSColor.controlAccentColor.cgColor : NSColor(white: 1.0, alpha: 0.22).cgColor
+        let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let offColor = isDark
+            ? NSColor(white: 1.0, alpha: 0.22).cgColor
+            : NSColor(white: 0.0, alpha: 0.18).cgColor
+        let targetColor = isOn ? NSColor.controlAccentColor.cgColor : offColor
 
         if animated {
             CATransaction.begin()
@@ -96,9 +149,34 @@ final class CompactToggleSwitch: NSControl {
         }
     }
 
+    override var acceptsFirstResponder: Bool { true }
+
+    override func keyDown(with event: NSEvent) {
+        guard isEnabled else {
+            super.keyDown(with: event)
+            return
+        }
+        if event.keyCode == 49 /* Space */ || event.keyCode == 36 /* Return */ {
+            toggleState()
+        } else {
+            super.keyDown(with: event)
+        }
+    }
+
     override func mouseDown(with event: NSEvent) {
         guard isEnabled else { return }
+        toggleState()
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        guard isEnabled else { return false }
+        toggleState()
+        return true
+    }
+
+    private func toggleState() {
         state = (state == .on) ? .off : .on
+        NSAccessibility.post(element: self, notification: .valueChanged)
         if let action {
             NSApp.sendAction(action, to: target, from: self)
         }
@@ -122,41 +200,11 @@ enum SleepSettingsSectionLayout {
         views.forEach(section.addArrangedSubview)
     }
 
-    static func makeTimeRow(title: String, picker: NSDatePicker) -> NSStackView {
-        let label = NSTextField(labelWithString: title)
-        label.alignment = .right
-        label.widthAnchor.constraint(equalToConstant: 96).isActive = true
-
-        let row = NSStackView(views: [label, picker])
-        row.orientation = .horizontal
-        row.alignment = .centerY
-        row.spacing = 12
-        return row
-    }
-
-    static func makeToggleRow(toggle: CompactToggleSwitch, title: String) -> NSStackView {
-        let label = NSTextField(wrappingLabelWithString: title)
-
-        let row = NSStackView(views: [toggle, label])
-        row.orientation = .horizontal
-        row.alignment = .centerY
-        row.spacing = 8
-        return row
-    }
-
     static func makeSecondaryLabel() -> NSTextField {
         let label = NSTextField(wrappingLabelWithString: "")
         label.textColor = .secondaryLabelColor
         label.maximumNumberOfLines = 0
         return label
     }
-
-    static func separator() -> NSBox {
-        let separator = NSBox()
-        separator.boxType = .custom
-        separator.borderWidth = 0
-        separator.fillColor = NSColor(white: 1.0, alpha: 0.12)
-        separator.heightAnchor.constraint(equalToConstant: 0.5).isActive = true
-        return separator
-    }
 }
+

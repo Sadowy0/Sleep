@@ -16,8 +16,15 @@ enum SleepPolicy: Int, CaseIterable, Sendable {
             .allowSystemSleep
         }
     }
+}
 
-    var isSystemSleepEnabled: Bool {
-        self == .allowSystemSleep
+extension SleepPolicy: CustomStringConvertible {
+    var description: String {
+        switch self {
+        case .allowSystemSleep:
+            "allowSystemSleep"
+        case .preventSystemSleep:
+            "preventSystemSleep"
+        }
     }
 }

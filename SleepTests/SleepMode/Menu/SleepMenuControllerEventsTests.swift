@@ -1,0 +1,224 @@
+import AppKit
+import XCTest
+@testable import Sleep
+
+@MainActor
+final class SleepMenuControllerEventsTests: XCTestCase {
+    func testShortcutsAndIntentsDefinitions() {
+        XCTAssertEqual(ToggleSleepModeIntent.title.key, "shortcuts.toggle.title")
+        XCTAssertEqual(SetSleepModeIntent.title.key, "shortcuts.set.title")
+        XCTAssertEqual(GetSleepStatusIntent.title.key, "shortcuts.get.title")
+        XCTAssertFalse(ToggleSleepModeIntent.openAppWhenRun)
+        XCTAssertFalse(SetSleepModeIntent.openAppWhenRun)
+        XCTAssertFalse(GetSleepStatusIntent.openAppWhenRun)
+        XCTAssertEqual(SleepShortcuts.shortcutTileColor, .navy)
+        XCTAssertEqual(SleepShortcuts.appShortcuts.count, 3)
+    }
+
+    func testAppIntentsPerformExecution() async throws {
+        let spy = EventsSleepPolicyControllerSpy(currentPolicy: .allowSystemSleep)
+        SleepIntentOperations.controllerOverride = spy
+        defer { SleepIntentOperations.controllerOverride = nil }
+
+        let toggleResult = try await ToggleSleepModeIntent().perform()
+        XCTAssertEqual(toggleResult.value, false)
+        XCTAssertEqual(spy.setRequests, [.preventSystemSleep])
+
+        let setIntent = SetSleepModeIntent()
+        setIntent.allowSleep = true
+        let setResult = try await setIntent.perform()
+        XCTAssertEqual(setResult.value, true)
+        XCTAssertEqual(spy.setRequests, [.preventSystemSleep, .allowSystemSleep])
+
+        let getResult = try await GetSleepStatusIntent().perform()
+        XCTAssertEqual(getResult.value, true)
+    }
+
+    func testAppIntentsPerformThrowsWhenPolicyControllerFails() async {
+        enum IntentTestError: Error { case failed }
+        let spy = EventsSleepPolicyControllerSpy(currentPolicy: .allowSystemSleep)
+        spy.setPolicyError = IntentTestError.failed
+        SleepIntentOperations.controllerOverride = spy
+        defer { SleepIntentOperations.controllerOverride = nil }
+
+        do {
+            _ = try await ToggleSleepModeIntent().perform()
+            XCTFail("Expected error to be thrown")
+        } catch {
+            XCTAssertTrue(error is IntentTestError)
+        }
+    }
+
+    func testScreenWakeAndSleepNotificationHandling() {
+        let statusItem = makeStatusItem()
+        defer { NSStatusBar.system.removeStatusItem(statusItem) }
+
+        let sleepController = EventsSleepPolicyControllerSpy(currentPolicy: .allowSystemSleep)
+        let controller = SleepMenuController(
+            statusItem: statusItem,
+            sleepController: sleepController,
+            iconPresenter: EventsSleepStatusPresenterSpy(),
+            failureAlertPresenter: { _, _ in }
+        )
+
+        let initialRequests = sleepController.currentPolicyRequests
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
+        XCTAssertGreaterThan(sleepController.currentPolicyRequests, initialRequests)
+        withExtendedLifetime(controller) {}
+    }
+
+    func testSystemWillSleepNotificationHandling() {
+        let statusItem = makeStatusItem()
+        defer { NSStatusBar.system.removeStatusItem(statusItem) }
+
+        let sleepController = EventsSleepPolicyControllerSpy(currentPolicy: .allowSystemSleep)
+        let controller = SleepMenuController(
+            statusItem: statusItem,
+            sleepController: sleepController,
+            iconPresenter: EventsSleepStatusPresenterSpy(),
+            failureAlertPresenter: { _, _ in }
+        )
+
+        let initialRequests = sleepController.currentPolicyRequests
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.willSleepNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
+        XCTAssertGreaterThan(sleepController.currentPolicyRequests, initialRequests)
+        withExtendedLifetime(controller) {}
+    }
+
+    func testScreenParametersChangedNotificationHandling() {
+        let statusItem = makeStatusItem()
+        defer { NSStatusBar.system.removeStatusItem(statusItem) }
+
+        let sleepController = EventsSleepPolicyControllerSpy(currentPolicy: .allowSystemSleep)
+        let controller = SleepMenuController(
+            statusItem: statusItem,
+            sleepController: sleepController,
+            iconPresenter: EventsSleepStatusPresenterSpy(),
+            failureAlertPresenter: { _, _ in }
+        )
+
+        let initialRequests = sleepController.currentPolicyRequests
+        NotificationCenter.default.post(
+            name: NSApplication.didChangeScreenParametersNotification,
+            object: nil
+        )
+        XCTAssertGreaterThan(sleepController.currentPolicyRequests, initialRequests)
+        withExtendedLifetime(controller) {}
+    }
+
+    func testSessionDidResignAndBecomeActiveNotificationHandling() {
+        let statusItem = makeStatusItem()
+        defer { NSStatusBar.system.removeStatusItem(statusItem) }
+
+        let sleepController = EventsSleepPolicyControllerSpy(currentPolicy: .allowSystemSleep)
+        let controller = SleepMenuController(
+            statusItem: statusItem,
+            sleepController: sleepController,
+            iconPresenter: EventsSleepStatusPresenterSpy(),
+            failureAlertPresenter: { _, _ in }
+        )
+
+        let initialRequests = sleepController.currentPolicyRequests
+        NSWorkspace.shared.notificationCenter.post(
+            name: NSWorkspace.sessionDidResignActiveNotification,
+            object: nil
+        )
+        NSWorkspace.shared.notificationCenter.post(
+            name: NSWorkspace.sessionDidBecomeActiveNotification,
+            object: nil
+        )
+        XCTAssertGreaterThan(sleepController.currentPolicyRequests, initialRequests)
+        withExtendedLifetime(controller) {}
+    }
+
+    func testSystemEventObserverNotifiesDelegateAndTogglesScreenSleepState() {
+        final class ObserverDelegateSpy: SleepMenuSystemEventObserving {
+            var didWakeCalled = false
+            var screensDidWakeCalled = false
+            var screensDidSleepCalled = false
+            var systemWillSleepCalled = false
+            var sessionDidResignActiveCalled = false
+            var sessionDidBecomeActiveCalled = false
+            var screenParametersDidChangeCalled = false
+            var policyChanges: [SleepPolicy] = []
+
+            func systemEventObserverDidWake() { didWakeCalled = true }
+            func systemEventObserverScreensDidWake() { screensDidWakeCalled = true }
+            func systemEventObserverScreensDidSleep() { screensDidSleepCalled = true }
+            func systemEventObserverSystemWillSleep() { systemWillSleepCalled = true }
+            func systemEventObserverSessionDidResignActive() { sessionDidResignActiveCalled = true }
+            func systemEventObserverSessionDidBecomeActive() { sessionDidBecomeActiveCalled = true }
+            func systemEventObserverScreenParametersDidChange() { screenParametersDidChangeCalled = true }
+            func systemEventObserverPolicyDidChange(to policy: SleepPolicy) { policyChanges.append(policy) }
+        }
+
+        let spy = ObserverDelegateSpy()
+        let observer = SleepMenuSystemEventObserver(delegate: spy)
+        XCTAssertNotNil(observer)
+
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
+        XCTAssertTrue(spy.screensDidSleepCalled)
+
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
+        XCTAssertTrue(spy.screensDidWakeCalled)
+
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.willSleepNotification, object: nil)
+        XCTAssertTrue(spy.systemWillSleepCalled)
+
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
+        XCTAssertTrue(spy.didWakeCalled)
+
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
+        XCTAssertTrue(spy.sessionDidResignActiveCalled)
+
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
+        XCTAssertTrue(spy.sessionDidBecomeActiveCalled)
+
+        NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        XCTAssertTrue(spy.screenParametersDidChangeCalled)
+
+        NotificationCenter.default.post(
+            name: .sleepPolicyDidChange,
+            object: SleepPolicy.preventSystemSleep
+        )
+        XCTAssertEqual(spy.policyChanges, [.preventSystemSleep])
+    }
+
+    private func makeStatusItem() -> NSStatusItem {
+        NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    }
+}
+
+@MainActor
+private final class EventsSleepPolicyControllerSpy: SleepPolicyControlling {
+    private(set) var currentPolicy: SleepPolicy
+    private(set) var currentPolicyRequests = 0
+    private(set) var setRequests: [SleepPolicy] = []
+    var setPolicyError: Error?
+
+    init(currentPolicy: SleepPolicy) { self.currentPolicy = currentPolicy }
+
+    func currentPolicy(completion: @escaping @MainActor (Result<SleepPolicy, Error>) -> Void) {
+        currentPolicyRequests += 1
+        completion(.success(currentPolicy))
+    }
+
+    func setPolicy(_ policy: SleepPolicy, completion: @escaping @MainActor (Result<SleepPolicy, Error>) -> Void) {
+        setRequests.append(policy)
+        if let setPolicyError {
+            completion(.failure(setPolicyError))
+            return
+        }
+        currentPolicy = policy
+        completion(.success(policy))
+    }
+}
+
+@MainActor
+private final class EventsSleepStatusPresenterSpy: SleepStatusPresenting {
+    func display(policy: SleepPolicy, statusDescription: String, animate: Bool) {}
+    func displayPending(statusDescription: String) {}
+    func refresh(animate: Bool) {}
+}

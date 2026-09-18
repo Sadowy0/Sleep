@@ -41,6 +41,7 @@ done
 
 for required_file in \
     AGENTS.md \
+    CHANGELOG.md \
     README.md \
     project.yml \
     Sleep/App/AppDelegate.swift \
@@ -49,6 +50,10 @@ for required_file in \
     Sleep/Domain/SleepPolicyControlling.swift \
     Sleep/Domain/SleepPolicyError.swift \
     Sleep/Domain/SleepSchedule.swift \
+    Sleep/Features/Settings/HourAccessibilityElement.swift \
+    Sleep/Features/Settings/HourTimelineGeometry.swift \
+    Sleep/Features/Settings/HourTimelineView.swift \
+    Sleep/Features/Settings/PresetPillButton.swift \
     Sleep/Features/Settings/SettingsServices.swift \
     Sleep/Features/Settings/SleepLoginItemSettingsSection.swift \
     Sleep/Features/Settings/SleepPermissionSettingsSection.swift \
@@ -59,7 +64,9 @@ for required_file in \
     Sleep/Features/Settings/SleepSettingsSectionLayout.swift \
     Sleep/Features/Settings/SleepSettingsStrings.swift \
     Sleep/Features/Settings/SleepSettingsWindowController.swift \
+    Sleep/Features/SleepMode/Menu/SleepMenuClickMonitor.swift \
     Sleep/Features/SleepMode/Menu/SleepMenuController.swift \
+    Sleep/Features/SleepMode/Menu/SleepMenuSystemEventObserver.swift \
     Sleep/Features/SleepMode/Menu/SleepModeStrings.swift \
     Sleep/Features/SleepMode/StatusIcon/SleepModeIconFactory.swift \
     Sleep/Features/SleepMode/StatusIcon/SleepModeIconGlyphExtractor.swift \
@@ -79,14 +86,17 @@ for required_file in \
     Sleep/Platform/SystemSleep/SystemSleepPolicyStore.swift \
     Sleep/Platform/SystemSleep/SystemSleepPolicyController.swift \
     SleepTests/Domain/SleepScheduleTests.swift \
+    SleepTests/Features/Settings/SleepScheduleCoordinatorPresetTests.swift \
     SleepTests/Features/Settings/SleepScheduleCoordinatorTests.swift \
     SleepTests/Platform/Settings/SleepScheduleStoreTests.swift \
     SleepTests/Platform/SystemSleepPolicyStoreTests.swift \
+    SleepTests/SleepMode/Menu/SleepMenuControllerEventsTests.swift \
     SleepTests/SleepMode/Menu/SleepMenuControllerTests.swift \
     SleepTests/SleepMode/StatusIcon/SleepModeIconFactoryTests.swift \
     SleepTests/SleepMode/StatusIcon/SleepModeIconTimelineTests.swift \
     SleepTests/SleepMode/StatusIcon/SleepStatusIconPresenterTests.swift \
     scripts/install_local.sh \
+    scripts/run_ci.sh \
     scripts/verify_project_structure.sh
 do
     require_file "$required_file"
@@ -108,6 +118,7 @@ done
 
 /bin/sh -n \
     "$project_root/scripts/install_local.sh" \
+    "$project_root/scripts/run_ci.sh" \
     "$project_root/scripts/verify_project_structure.sh" ||
     fail "invalid shell script syntax"
 
@@ -136,12 +147,24 @@ rg -q -F 'if !Self.isRunningUnitTests' "$project_root/Sleep/App/AppDelegate.swif
 command -v rg >/dev/null 2>&1 || fail "ripgrep is required"
 [ -x /usr/bin/python3 ] || fail "Python 3 is required"
 
+# Enforce clean code rule: every Swift, C, and H file must be strictly under 400 lines of code
+for src in $(find Sleep SleepTests -type f \( -name '*.swift' -o -name '*.c' -o -name '*.h' \)); do
+    line_count=$(wc -l < "$src" | tr -d ' ')
+    if [ "$line_count" -ge 400 ]; then
+        fail "file $src has $line_count lines (maximum permitted is 399 lines)"
+    fi
+done
+
 expected_application_sources='Sleep/App/AppDelegate.swift
 Sleep/App/main.swift
 Sleep/Domain/SleepPolicy.swift
 Sleep/Domain/SleepPolicyControlling.swift
 Sleep/Domain/SleepPolicyError.swift
 Sleep/Domain/SleepSchedule.swift
+Sleep/Features/Settings/HourAccessibilityElement.swift
+Sleep/Features/Settings/HourTimelineGeometry.swift
+Sleep/Features/Settings/HourTimelineView.swift
+Sleep/Features/Settings/PresetPillButton.swift
 Sleep/Features/Settings/SettingsServices.swift
 Sleep/Features/Settings/SleepLoginItemSettingsSection.swift
 Sleep/Features/Settings/SleepPermissionSettingsSection.swift
@@ -152,7 +175,9 @@ Sleep/Features/Settings/SleepSettingsErrorPresenter.swift
 Sleep/Features/Settings/SleepSettingsSectionLayout.swift
 Sleep/Features/Settings/SleepSettingsStrings.swift
 Sleep/Features/Settings/SleepSettingsWindowController.swift
+Sleep/Features/SleepMode/Menu/SleepMenuClickMonitor.swift
 Sleep/Features/SleepMode/Menu/SleepMenuController.swift
+Sleep/Features/SleepMode/Menu/SleepMenuSystemEventObserver.swift
 Sleep/Features/SleepMode/Menu/SleepModeStrings.swift
 Sleep/Features/SleepMode/StatusIcon/SleepModeIconFactory.swift
 Sleep/Features/SleepMode/StatusIcon/SleepModeIconGlyphExtractor.swift
@@ -177,9 +202,11 @@ actual_application_sources=$(
     fail "unexpected application source layout"
 
 expected_test_sources='SleepTests/Domain/SleepScheduleTests.swift
+SleepTests/Features/Settings/SleepScheduleCoordinatorPresetTests.swift
 SleepTests/Features/Settings/SleepScheduleCoordinatorTests.swift
 SleepTests/Platform/Settings/SleepScheduleStoreTests.swift
 SleepTests/Platform/SystemSleepPolicyStoreTests.swift
+SleepTests/SleepMode/Menu/SleepMenuControllerEventsTests.swift
 SleepTests/SleepMode/Menu/SleepMenuControllerTests.swift
 SleepTests/SleepMode/StatusIcon/SleepModeIconFactoryTests.swift
 SleepTests/SleepMode/StatusIcon/SleepModeIconTimelineTests.swift

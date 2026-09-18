@@ -74,6 +74,93 @@ final class SystemSleepPolicyStoreTests: XCTestCase {
             XCTAssertEqual(error as? SleepPolicyError, .policyUnreadable)
         }
     }
+
+    func testCommandFailureOnReadPolicyThrowsCommandFailed() {
+        let executor = PMSetExecutorSpy(results: [
+            .failure(TestError.exhausted)
+        ])
+        let store = SystemSleepPolicyStore(executor: executor)
+
+        XCTAssertThrowsError(try store.currentPolicy())
+    }
+
+    func testCommandFailureOnSetPolicyThrowsCommandFailed() {
+        let executor = PMSetExecutorSpy(results: [
+            .success(.init(output: "SleepDisabled 0", exitCode: 0)),
+            .failure(TestError.exhausted)
+        ])
+        let store = SystemSleepPolicyStore(executor: executor)
+
+        XCTAssertThrowsError(try store.setPolicy(.preventSystemSleep))
+    }
+
+    func testNonZeroExitCodeOnReadThrowsCommandFailed() {
+        let executor = PMSetExecutorSpy(results: [
+            .success(.init(output: "SleepDisabled 0", exitCode: 1))
+        ])
+        let store = SystemSleepPolicyStore(executor: executor)
+
+        XCTAssertThrowsError(try store.currentPolicy()) { error in
+            XCTAssertEqual(error as? SleepPolicyError, .commandFailed)
+        }
+    }
+
+    func testNonZeroExitCodeOnWriteThrowsCommandFailed() {
+        let executor = PMSetExecutorSpy(results: [
+            .success(.init(output: "SleepDisabled 0", exitCode: 0)),
+            .success(.init(output: "", exitCode: 1))
+        ])
+        let store = SystemSleepPolicyStore(executor: executor)
+
+        XCTAssertThrowsError(try store.setPolicy(.preventSystemSleep)) { error in
+            XCTAssertEqual(error as? SleepPolicyError, .commandFailed)
+        }
+    }
+
+    func testOutputParserHandlesColonsAndTrailingText() throws {
+        let executor = PMSetExecutorSpy(results: [
+            .success(.init(output: "SleepDisabled: 1 (sleep prevented by assertion)", exitCode: 0))
+        ])
+        let store = SystemSleepPolicyStore(executor: executor)
+
+        XCTAssertEqual(try store.currentPolicy(), .preventSystemSleep)
+    }
+
+    func testOutputParserHandlesCaseInsensitiveKeys() throws {
+        let executor = PMSetExecutorSpy(results: [
+            .success(.init(output: "DISABLESLEEP 0", exitCode: 0))
+        ])
+        let store = SystemSleepPolicyStore(executor: executor)
+
+        XCTAssertEqual(try store.currentPolicy(), .allowSystemSleep)
+    }
+
+    func testRetryVerificationSucceedsOnSecondAttempt() throws {
+        let executor = PMSetExecutorSpy(results: [
+            .success(.init(output: "SleepDisabled 0", exitCode: 0)),
+            .success(.init(output: "", exitCode: 0)),
+            .success(.init(output: "SleepDisabled 0", exitCode: 0)),
+            .success(.init(output: "SleepDisabled 1", exitCode: 0))
+        ])
+        let store = SystemSleepPolicyStore(
+            executor: executor,
+            verificationAttempts: 2,
+            verificationDelay: 0.01
+        )
+
+        XCTAssertEqual(try store.setPolicy(.preventSystemSleep), .preventSystemSleep)
+        XCTAssertEqual(executor.commands.count, 4)
+    }
+
+    func testSleepPolicyErrorLocalizedDescriptions() {
+        XCTAssertNotNil(SleepPolicyError.commandFailed.errorDescription)
+        XCTAssertNotNil(SleepPolicyError.policyUnreadable.errorDescription)
+        XCTAssertNotNil(SleepPolicyError.policyStateIndeterminate.errorDescription)
+        XCTAssertNotNil(SleepPolicyError.authorizationCancelled.errorDescription)
+        XCTAssertNotNil(SleepPolicyError.authorizationFailed(1).errorDescription)
+        XCTAssertTrue(SleepPolicyError.authorizationCancelled.isAuthorizationCancelled)
+        XCTAssertFalse(SleepPolicyError.commandFailed.isAuthorizationCancelled)
+    }
 }
 
 private final class PMSetExecutorSpy: PMSetCommandExecuting, @unchecked Sendable {

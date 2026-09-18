@@ -46,8 +46,18 @@ private final class PermissionStatusReceiver: @unchecked Sendable {
     }
 
     func receive(_ status: SystemSleepPermissionStatus) {
-        DispatchQueue.main.async { @MainActor [completion] in
-            completion(status)
+        let completion = self.completion
+        if Thread.isMainThread {
+            MainActor.assumeIsolated {
+                completion(status)
+            }
+        } else {
+            CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) {
+                MainActor.assumeIsolated {
+                    completion(status)
+                }
+            }
+            CFRunLoopWakeUp(CFRunLoopGetMain())
         }
     }
 }
@@ -63,8 +73,18 @@ private final class PermissionRepairReceiver: @unchecked Sendable {
 
     func receive(_ result: Result<SystemSleepPermissionStatus, Error>) {
         let transfer = PermissionRepairResultTransfer(result)
-        DispatchQueue.main.async { @MainActor [completion, transfer] in
-            completion(transfer.result)
+        let completion = self.completion
+        if Thread.isMainThread {
+            MainActor.assumeIsolated {
+                completion(transfer.result)
+            }
+        } else {
+            CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) {
+                MainActor.assumeIsolated {
+                    completion(transfer.result)
+                }
+            }
+            CFRunLoopWakeUp(CFRunLoopGetMain())
         }
     }
 }

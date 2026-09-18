@@ -13,10 +13,6 @@ enum SleepModeStrings {
         String(localized: "sleep.menu.checking", defaultValue: "Checking system sleep…")
     }
 
-    static var retry: String {
-        String(localized: "sleep.menu.retry", defaultValue: "Try again")
-    }
-
     static var settings: String {
         String(localized: "sleep.menu.settings", defaultValue: "Sleep Settings…")
     }
@@ -42,5 +38,19 @@ enum SleepModeStrings {
             localized: "sleep.error.message",
             defaultValue: "Sleep could not verify or update the system sleep setting."
         )
+    }
+
+    static func title(for policy: SleepPolicy) -> String {
+        switch policy {
+        case .allowSystemSleep: turnOffSleep
+        case .preventSystemSleep: turnOnSleep
+        }
+    }
+
+    static func statusDescription(for policy: SleepPolicy) -> String {
+        switch policy {
+        case .allowSystemSleep: tooltipSleepOn
+        case .preventSystemSleep: tooltipSleepOff
+        }
     }
 }

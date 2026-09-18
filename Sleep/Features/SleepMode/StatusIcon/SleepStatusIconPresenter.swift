@@ -9,6 +9,7 @@ protocol SleepStatusPresenting: AnyObject {
     )
 
     func displayPending(statusDescription: String)
+    func refresh(animate: Bool)
 }
 
 @MainActor
@@ -72,6 +73,8 @@ final class SleepStatusIconPresenter: SleepStatusPresenting {
             !frames.isEmpty
         else {
             button.image = finalImage
+            button.needsDisplay = true
+            button.displayIfNeeded()
             return
         }
 
@@ -84,9 +87,13 @@ final class SleepStatusIconPresenter: SleepStatusPresenting {
                     lastFrameIndex
                 )
                 button?.image = frames[index]
+                button?.needsDisplay = true
+                button?.displayIfNeeded()
             },
             completion: { [weak button] in
                 button?.image = finalImage
+                button?.needsDisplay = true
+                button?.displayIfNeeded()
             }
         )
     }
@@ -102,6 +109,37 @@ final class SleepStatusIconPresenter: SleepStatusPresenting {
         button.title = ""
         button.toolTip = statusDescription
         button.setAccessibilityValue(statusDescription)
+    }
+
+    func refresh(animate: Bool = true) {
+        guard let button, let policy = displayedPolicy else { return }
+        if animate, !reduceMotionProvider() {
+            let otherPolicy = policy.toggled
+            if let frames = transitionFrames(from: otherPolicy, to: policy), !frames.isEmpty {
+                let lastFrameIndex = frames.count - 1
+                animationDriver.start(
+                    on: button,
+                    progress: { [weak button] progress in
+                        let index = min(
+                            Int((progress * Double(lastFrameIndex)).rounded(.down)),
+                            lastFrameIndex
+                        )
+                        button?.image = frames[index]
+                        button?.needsDisplay = true
+                        button?.displayIfNeeded()
+                    },
+                    completion: { [weak button, weak self] in
+                        button?.image = self?.image(for: policy)
+                        button?.needsDisplay = true
+                        button?.displayIfNeeded()
+                    }
+                )
+                return
+            }
+        }
+        button.image = image(for: policy)
+        button.needsDisplay = true
+        button.displayIfNeeded()
     }
 
     private func image(for policy: SleepPolicy) -> NSImage? {

@@ -287,6 +287,8 @@ private final class SleepStatusPresenterSpy: SleepStatusPresenting {
     func displayPending(statusDescription: String) {
         pendingDescriptions.append(statusDescription)
     }
+
+    func refresh(animate: Bool) {}
 }
 
 private enum MenuTestError: Error {

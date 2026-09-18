@@ -1,13 +1,16 @@
 import Foundation
 
 /// A daily schedule defining the hours (0...23) during which system sleep
-/// is enabled (on). During hours not in `sleepHours`, system sleep is prevented (off/awake).
+/// is enabled (on/blue). During hours not in `activeHours`, system sleep is prevented (off/awake/grey).
 ///
 /// The schedule maps to the same two persistent policies that the rest
 /// of the app exposes. It contains no system or UI dependencies.
 struct SleepSchedule: Codable, Equatable, Sendable {
     static let hoursPerDay = 24
-    static let defaultSleepHours: Set<Int> = [23, 0, 1, 2, 3, 4, 5, 6]
+    /// Default active hours when enabling schedule without prior configuration:
+    /// All hours sleep ON except standard work hours (09:00 - 17:00) where sleep is OFF.
+    static let defaultSleepHours: Set<Int> = Set(0..<24).subtracting(Set(9..<17))
+    static var defaultActiveHours: Set<Int> { defaultSleepHours }
     static let defaultSchedule = SleepSchedule(
         isEnabled: false,
         sleepHours: defaultSleepHours
@@ -35,8 +38,8 @@ struct SleepSchedule: Codable, Equatable, Sendable {
     }
 
     /// Returns the policy that should apply at a given hour of the day (0...23).
-    /// Blue hours (in `sleepHours`) mean system sleep is ON (.allowSystemSleep).
-    /// Other hours mean system sleep is OFF (.preventSystemSleep).
+    /// Blue/active hours (in `sleepHours`) mean system sleep is ON (.allowSystemSleep).
+    /// Dim/grey hours mean system sleep is OFF (.preventSystemSleep).
     func policy(atHour hour: Int) -> SleepPolicy? {
         guard isEnabled, isValid, (0..<Self.hoursPerDay).contains(hour) else {
             return nil

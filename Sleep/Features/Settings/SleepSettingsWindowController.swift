@@ -37,8 +37,6 @@ final class SleepSettingsWindowController: NSObject {
     private let separatorItem = NSMenuItem.separator()
     private let permissionSeparatorItem = NSMenuItem.separator()
 
-    var onScheduleToggleChanged: (@MainActor () -> Void)?
-
     init(
         scheduleManager: any SleepScheduleManaging,
         loginItemManager: any LoginItemManaging,
@@ -57,7 +55,18 @@ final class SleepSettingsWindowController: NSObject {
         super.init()
 
         scheduleSection.onToggleChanged = { [weak self] in
-            self?.onScheduleToggleChanged?()
+            guard let self else { return }
+            self.updateScheduleWrapperFrame()
+            self.scheduleItem.menu?.update()
+        }
+
+        permissionSection.onStatusChange = { [weak self] status in
+            guard let self else { return }
+            let needsRepair = (status == .needsRepair)
+            self.permissionSeparatorItem.isHidden = !needsRepair
+            self.permissionItem.isHidden = !needsRepair
+            self.updatePermissionWrapperFrame()
+            self.scheduleItem.menu?.update()
         }
     }
 
@@ -68,11 +77,17 @@ final class SleepSettingsWindowController: NSObject {
         loginItemSection.reload()
         permissionSection.reload()
         updateScheduleWrapperFrame()
+        updatePermissionWrapperFrame()
     }
 
     private func updateScheduleWrapperFrame() {
         scheduleWrapper.layoutSubtreeIfNeeded()
         scheduleWrapper.frame = NSRect(origin: .zero, size: scheduleWrapper.fittingSize)
+    }
+
+    private func updatePermissionWrapperFrame() {
+        permissionWrapper.layoutSubtreeIfNeeded()
+        permissionWrapper.frame = NSRect(origin: .zero, size: permissionWrapper.fittingSize)
     }
 
     /// Populates the status item's menu with the settings items.
@@ -82,15 +97,11 @@ final class SleepSettingsWindowController: NSObject {
         targetMenu.addItem(scheduleItem)
         targetMenu.addItem(separatorItem)
         targetMenu.addItem(loginItem)
-        if !permissionSection.isHidden {
-            targetMenu.addItem(permissionSeparatorItem)
-            targetMenu.addItem(permissionItem)
-        }
-    }
-
-    /// Kept for API compatibility
-    func showSettings(anchoredTo button: NSButton) {
-        reload()
+        targetMenu.addItem(permissionSeparatorItem)
+        targetMenu.addItem(permissionItem)
+        let needsRepair = !permissionSection.isHidden
+        permissionSeparatorItem.isHidden = !needsRepair
+        permissionItem.isHidden = !needsRepair
     }
 
     // MARK: - Layout Helper

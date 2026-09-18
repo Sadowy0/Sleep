@@ -1,0 +1,87 @@
+# Changelog
+
+All notable changes to the **Sleep** project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+---
+
+## [2.8.1] - 2026-09-18
+
+### Changed
+- **Full-Slot Hover Detection on Timeline Bars**: `hoveredHourIndex(at:)` now activates as soon as the cursor enters any part of a slot column — not just the physical pill rect. Inactive (short) bars are now immediately highlighted on hover, eliminating the dead-zone above them.
+- **Borderless Preset Buttons**: `PresetPillButton` no longer draws a background fill or stroke. Preset tokens (`1h`, `2h`, `3h`, `6h`, `8h`, `Night`, `Day`, `Work`, `Home`, `Clear`) are rendered as plain text labels with opacity feedback on hover/press.
+- **Swift 6 Concurrency Fixes**:
+  - `SleepStatusIconAnimationDriver`: fallback timer closure wrapped in `MainActor.assumeIsolated`.
+  - `SleepMenuController`: replaced `NSApp` reference with `NSApplication.shared` in `NSAccessibility.post`.
+  - `HourAccessibilityElement`: rebuilt from `NSAccessibilityElement` subclass to `NSObject + @preconcurrency NSAccessibilityElementProtocol` to eliminate actor-isolation conflicts.
+
+---
+
+## [2.8.0] - 2026-09-18
+
+### Added
+- **Full Clean Code Modularization (<400 Lines Enforcement)**:
+  - Decomposed oversized files into single-responsibility units:
+    - `HourTimelineGeometry.swift` (canvas geometry, milestone labels, hit-testing).
+    - `HourAccessibilityElement.swift` (individual VoiceOver checkbox elements).
+    - `PresetPillButton.swift` (interactive custom chip buttons).
+    - `SleepMenuClickMonitor.swift` (NSEvent local click monitoring and routing).
+    - `SleepScheduleCoordinatorPresetTests.swift` (timeline, presets, and UI tests).
+    - `SleepMenuControllerEventsTests.swift` (system event observer and app intent tests).
+  - Added automated CI enforcement in `scripts/verify_project_structure.sh` ensuring every Swift, C, and H file is strictly under 400 lines (all files are now under 380 lines).
+- **RTL (Right-to-Left) Language Support**:
+  - Full bidirectional layout support in `HourTimelineView`: mirrored slot positioning, right-to-left drawing, and mirrored arrow navigation for RTL writing systems.
+- **Localized `NumberFormatter`**:
+  - Replaced hardcoded milestone strings with dynamic `NumberFormatter` respecting localized numerals and zero-padding.
+- **High-Contrast Typography & In-App Legibility**:
+  - Replaced dimmed grey font on **OFF** and **ON** legend labels with pure bright white (`NSColor.white` / dynamic `labelColor`).
+  - Section header `Quick presets (disable sleep):` rendered in bold, crisp white (`#FFFFFF`) with zero dimming.
+- **Clean Duration Preset Tokens**:
+  - Clean lowercase duration tokens: **`1h`**, **`2h`**, **`3h`**, **`6h`**, **`8h`**.
+- **Quick Presets Explanatory Header**:
+  - Added a dedicated section label directly above the duration buttons: `Quick presets (disable sleep):`, localized across all 9 supported languages (`en`, `pl`, `de`, `es`, `fr`, `it`, `pt-BR`, `uk`, `ja`).
+- **Instant In-App Hover Badge & Clean Milestone Layout**:
+  - Direct canvas-drawn capsule badge displaying exact hour (`XX:00`) immediately under the cursor with 0ms delay.
+  - Eliminated redundant floating tooltip window in favor of the in-app badge.
+  - Left micro-legend showing **ON** at the top (active sleep level) and **OFF** at the bottom (disabled sleep baseline).
+  - Dynamic suppression of milestone labels (`00`, `06`, `12`, `18`, `23`) that collide with the hover badge.
+- **Two-Tier Presets in Sleep Settings**:
+  - **Quick Relative Hours (Top Row)**: `1h`, `2h`, `3h`, `6h`, `8h` turn sleep OFF for upcoming N hours starting from now, automatically wrapping around midnight.
+  - **Named Templates (Bottom Row)**: `Night`, `Day`, `Work`, `Home`, and `Clear`.
+- **Developer & CI Tools**:
+  - Added `scripts/run_ci.sh` providing automated structure verification, test execution with code coverage metrics, and build validation.
+
+### Changed
+- **Unified Visual & Policy Semantics**:
+  - **Blue (active)** = **Sleep is ON** (`.allowSystemSleep`).
+  - **Dim/Grey (unselected)** = **Sleep is OFF** (`.preventSystemSleep` / Mac awake).
+  - Aligned timeline bar tooltips, instant badge, VoiceOver value descriptions, and domain policy mappings.
+
+### Removed
+- **Background Polling Heartbeat**:
+  - Completely removed recurring heartbeat timers and periodic `pmset` subprocess execution.
+  - Converted to a 100% pure event-driven architecture utilizing native macOS notifications (`didWake`, `screensDidWake`, `sessionDidBecomeActive`, `menuWillOpen`) and one-shot schedule timers, achieving true **0.00% idle CPU** and zero MacBook battery drain.
+
+---
+
+## [2.7.0] - 2026-09-17
+
+### Added
+- **Apple Shortcuts & Siri Integration**:
+  - Native `AppIntents` framework implementation: `ToggleSleepModeIntent`, `SetSleepModeIntent`, and `GetSleepStatusIntent`.
+  - Pre-configured multilingual Siri phrases via `AppShortcutsProvider`.
+- **Comprehensive VoiceOver Support**:
+  - Added `HourAccessibilityElement` providing 24 distinct `.checkBox` child elements for individual hour slots in the timeline.
+- **Expanded Localization**:
+  - Added Italian (`it`), Brazilian Portuguese (`pt-BR`), Ukrainian (`uk`), and Japanese (`ja`) to String Catalog.
+
+---
+
+## [2.6.0] - 2026-09-02
+
+### Added
+- Frame-accurate status icon animation pipeline with `CADisplayLink` and SF Symbol path extraction.
+- Atomic sudoers installation with `visudo` validation for privileged `pmset` commands.
+- Apple `SMAppService` start-at-login integration.

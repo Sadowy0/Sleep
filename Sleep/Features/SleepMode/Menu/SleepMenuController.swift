@@ -1,7 +1,7 @@
 import Cocoa
 
 @MainActor
-final class SleepMenuController: NSObject, NSMenuDelegate {
+final class SleepMenuController: NSObject, NSMenuDelegate, SleepMenuSystemEventObserving, SleepMenuClickMonitoringDelegate {
     private enum State: Equatable {
         case loading
         case policy(SleepPolicy)
@@ -21,6 +21,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
     private let failureAlertPresenter: @MainActor (String, String) -> Void
     private let showSettings: @MainActor () -> Void
     private let populateSettingsMenu: (@MainActor (NSMenu) -> Void)?
+    private let onManualPolicyChange: (@MainActor (SleepPolicy) -> Void)?
     private let menu = NSMenu()
     private let primaryItem = NSMenuItem()
     private let settingsItem = NSMenuItem()
@@ -28,14 +29,14 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
     private var state: State = .loading
     private var lastVerifiedPolicy: SleepPolicy?
     private var requestGeneration = 0
-    private let monitorHolder = EventMonitorHolder()
     private var menuPresentation: MenuPresentation = .main
     private var renderedMenuPresentation: MenuPresentation?
     private var pendingMainMenuOpen = false
     private var pendingRightClickMenuOpen = false
     private var pendingSettingsMenuOpen = false
     private var menuIsOpen = false
-    private var heartbeatTimer: Timer?
+    private var systemEventObserver: SleepMenuSystemEventObserver?
+    private var clickMonitor: SleepMenuClickMonitor?
 
     init(
         statusItem: NSStatusItem,
@@ -44,7 +45,8 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
         iconPresenter: (any SleepStatusPresenting)? = nil,
         showSettings: @escaping @MainActor () -> Void = {},
         failureAlertPresenter: @escaping @MainActor (String, String) -> Void =
-            SleepMenuController.presentFailureAlert
+            SleepMenuController.presentFailureAlert,
+        onManualPolicyChange: (@MainActor (SleepPolicy) -> Void)? = nil
     ) {
         self.statusItem = statusItem
         self.sleepController = sleepController
@@ -52,15 +54,15 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
         self.iconPresenter = iconPresenter ?? SleepStatusIconPresenter(button: statusItem.button)
         self.showSettings = showSettings
         self.failureAlertPresenter = failureAlertPresenter
+        self.onManualPolicyChange = onManualPolicyChange
         super.init()
 
         menu.delegate = self
         statusItem.menu = menu
         configureQuitItem()
         rebuildMenu(for: .main)
-        setupClickMonitors()
-        setupSystemObservers()
-        startHeartbeat()
+        self.clickMonitor = SleepMenuClickMonitor(statusItem: statusItem, delegate: self)
+        self.systemEventObserver = SleepMenuSystemEventObserver(delegate: self)
         render()
         refreshPolicy()
     }
@@ -72,17 +74,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
         quitItem.keyEquivalent = ""
     }
 
-    isolated deinit {
-        heartbeatTimer?.invalidate()
-        NotificationCenter.default.removeObserver(self)
-        NSWorkspace.shared.notificationCenter.removeObserver(self)
-        if let rightClickMonitor = monitorHolder.rightClickMonitor {
-            NSEvent.removeMonitor(rightClickMonitor)
-        }
-        if let leftClickMonitor = monitorHolder.leftClickMonitor {
-            NSEvent.removeMonitor(leftClickMonitor)
-        }
-    }
+    // MARK: - NSMenuDelegate
 
     func menuWillOpen(_ menu: NSMenu) {
         guard menu === self.menu else { return }
@@ -92,13 +84,12 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
         statusItem.button?.highlight(true)
         if menuPresentation == .quit {
             rebuildMenu(for: .quit)
-            return
         } else if menuPresentation == .settings {
             rebuildMenu(for: .settings)
-            return
+        } else {
+            rebuildMenu(for: .main)
+            refreshPolicy()
         }
-        rebuildMenu(for: .main)
-        refreshPolicy()
     }
 
     func menuDidClose(_ menu: NSMenu) {
@@ -110,7 +101,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
             reopenPresentation = .main
         } else if pendingRightClickMenuOpen {
             reopenPresentation = .quit
-        } else if menuPresentation == .quit, currentEventIsLeftClickOnStatusItem() {
+        } else if menuPresentation == .quit, clickMonitor?.isCurrentEventLeftClickOnStatusItem() == true {
             reopenPresentation = .main
         } else {
             reopenPresentation = nil
@@ -120,6 +111,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
         pendingSettingsMenuOpen = false
         menuIsOpen = false
         statusItem.button?.highlight(false)
+        renderedMenuPresentation = nil
         if let reopenPresentation {
             menuPresentation = reopenPresentation
             rebuildMenu(for: reopenPresentation)
@@ -132,25 +124,51 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
         }
     }
 
+    // MARK: - SleepMenuClickMonitoringDelegate
+
+    var isMenuOpen: Bool { menuIsOpen }
+    var isQuitMenuShowing: Bool { menuPresentation == .quit }
+
+    func clickMonitorDidRequestQuitMenu() {
+        if menuIsOpen {
+            pendingRightClickMenuOpen = true
+            menuPresentation = .quit
+            rebuildMenu(for: .quit)
+            menu.update()
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.menuIsOpen else { return }
+                self.pendingRightClickMenuOpen = false
+            }
+        } else {
+            openMenu(.quit)
+        }
+    }
+
+    func clickMonitorDidRequestMainMenu() {
+        pendingMainMenuOpen = true
+        menuPresentation = .main
+        rebuildMenu(for: .main)
+        menu.update()
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.menuIsOpen else { return }
+            self.pendingMainMenuOpen = false
+        }
+    }
+
+    // MARK: - Policy & Menu Actions
+
     private var effectivePolicy: SleepPolicy {
         switch state {
-            case .policy(let policy):
-            policy
-        case .changing(let policy):
-            policy
-        case .loading, .unavailable:
-            lastVerifiedPolicy ?? .allowSystemSleep
+        case .policy(let policy), .changing(let policy): policy
+        case .loading, .unavailable: lastVerifiedPolicy ?? .allowSystemSleep
         }
     }
 
     func performPrimaryAction() {
         switch state {
-        case .policy(let policy):
-            changePolicy(to: policy.toggled)
-        case .unavailable:
-            changePolicy(to: effectivePolicy.toggled)
-        case .loading, .changing:
-            return
+        case .policy(let policy): changePolicy(to: policy.toggled)
+        case .unavailable: changePolicy(to: effectivePolicy.toggled)
+        case .loading, .changing: return
         }
     }
 
@@ -199,70 +217,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
         statusItem.button?.performClick(nil)
     }
 
-    private func setupClickMonitors() {
-        monitorHolder.rightClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { [weak self] event in
-            guard let self else { return event }
-            let isRightClick = (event.type == .rightMouseDown)
-                || (event.type == .leftMouseDown && event.modifierFlags.contains(.control))
-            guard isRightClick, self.isEventInsideStatusItem(event), self.statusItem.button != nil else {
-                return event
-            }
-            if self.menuIsOpen {
-                self.pendingRightClickMenuOpen = true
-                self.menuPresentation = .quit
-                self.rebuildMenu(for: .quit)
-                self.menu.update()
-                DispatchQueue.main.async { [weak self] in
-                    guard let self, self.menuIsOpen else { return }
-                    self.pendingRightClickMenuOpen = false
-                }
-            } else {
-                self.openMenu(.quit)
-            }
-            return nil
-        }
-
-        monitorHolder.leftClickMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
-            guard let self,
-                  !event.modifierFlags.contains(.control),
-                  self.menuIsOpen,
-                  self.menuPresentation == .quit,
-                  self.isEventInsideStatusItem(event) else { return event }
-            self.pendingMainMenuOpen = true
-            self.menuPresentation = .main
-            self.rebuildMenu(for: .main)
-            self.menu.update()
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.menuIsOpen else { return }
-                self.pendingMainMenuOpen = false
-            }
-            return nil
-        }
-    }
-
-    private func currentEventIsLeftClickOnStatusItem() -> Bool {
-        guard let event = NSApp.currentEvent,
-              event.type == .leftMouseDown || event.type == .leftMouseUp else {
-            return false
-        }
-        return isEventInsideStatusItem(event)
-    }
-
-    private func isEventInsideStatusItem(_ event: NSEvent) -> Bool {
-        guard let button = statusItem.button, let host = button.window else { return false }
-        let screenPoint: NSPoint
-        if let eventWindow = event.window {
-            screenPoint = eventWindow.convertPoint(toScreen: event.locationInWindow)
-        } else {
-            screenPoint = NSEvent.mouseLocation
-        }
-        let buttonFrame = host.convertToScreen(button.convert(button.bounds, to: nil))
-        return buttonFrame.contains(screenPoint)
-    }
-
-    @objc private func primaryAction() {
-        performPrimaryAction()
-    }
+    @objc private func primaryAction() { performPrimaryAction() }
 
     @objc private func showSettingsView() {
         showSettings()
@@ -275,71 +230,46 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
         }
     }
 
-    func reopenSettingsMenu() {
-        guard menuIsOpen, menuPresentation == .settings else { return }
-        pendingSettingsMenuOpen = true
-        menu.cancelTracking()
-    }
+    var contextMenuItems: [NSMenuItem] { [quitItem] }
 
-    var contextMenuItems: [NSMenuItem] {
-        [quitItem]
-    }
+    @objc func quitApp() { NSApp.terminate(nil) }
 
-    @objc func quitApp() {
-        NSApp.terminate(nil)
-    }
+    // MARK: - SleepMenuSystemEventObserving
 
-    private func setupSystemObservers() {
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(handlePolicyDidChangeNotification(_:)),
-            name: .sleepPolicyDidChange,
-            object: nil
-        )
-        NSWorkspace.shared.notificationCenter.addObserver(
-            self,
-            selector: #selector(handleSystemWakeNotification(_:)),
-            name: NSWorkspace.didWakeNotification,
-            object: nil
-        )
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(handleScreenParametersChangedNotification(_:)),
-            name: NSApplication.didChangeScreenParametersNotification,
-            object: nil
-        )
-    }
+    func systemEventObserverDidWake() { refreshPolicy(silently: true) }
+    func systemEventObserverScreensDidWake() { refreshPolicy(silently: true) }
+    func systemEventObserverScreensDidSleep() { iconPresenter.refresh(animate: false) }
+    func systemEventObserverSystemWillSleep() { iconPresenter.refresh(animate: false) }
+    func systemEventObserverSessionDidResignActive() { iconPresenter.refresh(animate: false) }
+    func systemEventObserverSessionDidBecomeActive() { refreshPolicy(silently: true) }
+    func systemEventObserverScreenParametersDidChange() { refreshPolicy(silently: true) }
 
-    private func startHeartbeat() {
-        heartbeatTimer?.invalidate()
-        let timer = Timer(timeInterval: 15.0, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                self?.refreshPolicy(silently: true)
-            }
-        }
-        timer.tolerance = 5.0
-        heartbeatTimer = timer
-        RunLoop.main.add(timer, forMode: .common)
-    }
-
-    @objc private func handleSystemWakeNotification(_ notification: Notification) {
-        refreshPolicy(silently: true)
-    }
-
-    @objc private func handleScreenParametersChangedNotification(_ notification: Notification) {
-        refreshPolicy(silently: true)
-    }
-
-    @objc private func handlePolicyDidChangeNotification(_ notification: Notification) {
-        guard let policy = notification.object as? SleepPolicy else { return }
+    func systemEventObserverPolicyDidChange(to policy: SleepPolicy) {
         if case .changing = state { return }
         if case .policy(let current) = state, current == policy { return }
         state = .policy(policy)
         render(animatePolicyTransition: true)
+        announcePolicyChange(policy)
     }
 
+    private func announcePolicyChange(_ policy: SleepPolicy) {
+        let announcement = (policy == .preventSystemSleep)
+            ? SleepModeStrings.tooltipSleepOff
+            : SleepModeStrings.tooltipSleepOn
+        NSAccessibility.post(
+            element: NSApplication.shared,
+            notification: .announcementRequested,
+            userInfo: [
+                .announcement: announcement,
+                .priority: NSAccessibilityPriorityLevel.high.rawValue
+            ]
+        )
+    }
+
+    // MARK: - Rendering & State
+
     private func render(animatePolicyTransition: Bool = false) {
-        primaryItem.title = title(for: effectivePolicy)
+        primaryItem.title = SleepModeStrings.title(for: effectivePolicy)
         primaryItem.state = .off
         primaryItem.isEnabled = true
 
@@ -357,7 +287,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
         lastVerifiedPolicy = policy
         iconPresenter.display(
             policy: policy,
-            statusDescription: statusDescription(for: policy),
+            statusDescription: SleepModeStrings.statusDescription(for: policy),
             animate: animate
         )
     }
@@ -375,9 +305,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
     }
 
     func refreshPolicy(silently: Bool = false) {
-        if case .changing = state {
-            return
-        }
+        if case .changing = state { return }
 
         requestGeneration &+= 1
         let generation = requestGeneration
@@ -413,7 +341,9 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
             switch result {
             case .success(let verifiedPolicy):
                 self.state = .policy(verifiedPolicy)
+                self.onManualPolicyChange?(verifiedPolicy)
                 self.render(animatePolicyTransition: true)
+                self.announcePolicyChange(verifiedPolicy)
             case .failure(let error):
                 self.state = .unavailable
                 self.render()
@@ -428,24 +358,6 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
         }
     }
 
-    private func title(for policy: SleepPolicy) -> String {
-        switch policy {
-        case .allowSystemSleep:
-            SleepModeStrings.turnOffSleep
-        case .preventSystemSleep:
-            SleepModeStrings.turnOnSleep
-        }
-    }
-
-    private func statusDescription(for policy: SleepPolicy) -> String {
-        switch policy {
-        case .allowSystemSleep:
-            SleepModeStrings.tooltipSleepOn
-        case .preventSystemSleep:
-            SleepModeStrings.tooltipSleepOff
-        }
-    }
-
     private static func presentFailureAlert(title: String, message: String) {
         let alert = NSAlert()
         alert.alertStyle = .warning
@@ -455,9 +367,3 @@ final class SleepMenuController: NSObject, NSMenuDelegate {
         alert.runModal()
     }
 }
-
-private final class EventMonitorHolder: @unchecked Sendable {
-    var rightClickMonitor: Any?
-    var leftClickMonitor: Any?
-}
-

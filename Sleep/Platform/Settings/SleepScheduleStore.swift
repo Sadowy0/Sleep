@@ -3,11 +3,14 @@ import Foundation
 protocol SleepScheduleStoring: AnyObject {
     func loadSchedule() -> SleepSchedule
     func saveSchedule(_ schedule: SleepSchedule)
+    func loadManualPolicy() -> SleepPolicy?
+    func saveManualPolicy(_ policy: SleepPolicy)
 }
 
 final class UserDefaultsSleepScheduleStore: SleepScheduleStoring {
     private enum Key {
         static let schedule = "io.github.sadowy0.sleep.schedule.v2"
+        static let manualPolicy = "io.github.sadowy0.sleep.manualPolicy"
     }
 
     private let defaults: UserDefaults
@@ -33,5 +36,14 @@ final class UserDefaultsSleepScheduleStore: SleepScheduleStoring {
             return
         }
         defaults.set(data, forKey: Key.schedule)
+    }
+
+    func loadManualPolicy() -> SleepPolicy? {
+        guard defaults.object(forKey: Key.manualPolicy) != nil else { return nil }
+        return SleepPolicy(rawValue: defaults.integer(forKey: Key.manualPolicy))
+    }
+
+    func saveManualPolicy(_ policy: SleepPolicy) {
+        defaults.set(policy.rawValue, forKey: Key.manualPolicy)
     }
 }

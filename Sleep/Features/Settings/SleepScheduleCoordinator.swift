@@ -20,6 +20,7 @@ final class SleepScheduleCoordinator: SleepScheduleManaging {
     private var didStart = false
     private var evaluationInFlight = false
     private var evaluationRequestedAgain = false
+    private var needsManualPolicySnapshot = false
 
     private(set) var schedule: SleepSchedule
 
@@ -55,6 +56,9 @@ final class SleepScheduleCoordinator: SleepScheduleManaging {
         if observesSystemEvents {
             observeSystemEvents()
         }
+        if schedule.isEnabled && store.loadManualPolicy() == nil {
+            needsManualPolicySnapshot = true
+        }
         rescheduleAndEvaluate()
     }
 
@@ -63,22 +67,50 @@ final class SleepScheduleCoordinator: SleepScheduleManaging {
             throw SleepScheduleError.invalidTimes
         }
 
+        let wasEnabled = self.schedule.isEnabled
         self.schedule = schedule
         store.saveSchedule(schedule)
+
+        if wasEnabled && !schedule.isEnabled {
+            restoreManualPolicy()
+            return
+        }
+
+        if !wasEnabled && schedule.isEnabled {
+            needsManualPolicySnapshot = true
+        }
+
         rescheduleAndEvaluate()
     }
 
     private func observeSystemEvents() {
         observe(.NSSystemClockDidChange, in: notificationCenter)
-        observe(.NSSystemTimeZoneDidChange, in: notificationCenter)
+        observe(.NSSystemTimeZoneDidChange, in: notificationCenter) { [weak self] in
+            guard let self else { return }
+            self.calendar = .autoupdatingCurrent
+            self.rescheduleAndEvaluate()
+        }
         observe(.NSCalendarDayChanged, in: notificationCenter)
         observe(NSWorkspace.didWakeNotification, in: workspaceNotificationCenter)
+        observe(NSWorkspace.screensDidWakeNotification, in: workspaceNotificationCenter)
+        observe(NSWorkspace.willSleepNotification, in: workspaceNotificationCenter) { [weak self] in
+            self?.transitionTimer?.invalidate()
+            self?.transitionTimer = nil
+        }
     }
 
-    private func observe(_ name: Notification.Name, in center: NotificationCenter) {
+    private func observe(
+        _ name: Notification.Name,
+        in center: NotificationCenter,
+        handler: (@MainActor () -> Void)? = nil
+    ) {
         let observer = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in
-                self?.rescheduleAndEvaluate()
+            MainActor.assumeIsolated {
+                if let handler {
+                    handler()
+                } else {
+                    self?.rescheduleAndEvaluate()
+                }
             }
         }
         observers.append((center, observer))
@@ -90,7 +122,7 @@ final class SleepScheduleCoordinator: SleepScheduleManaging {
 
         if let transitionDate = schedule.nextTransition(after: now(), calendar: calendar) {
             let timer = Timer(fire: transitionDate, interval: 0, repeats: false) { [weak self] _ in
-                Task { @MainActor in
+                MainActor.assumeIsolated {
                     self?.rescheduleAndEvaluate()
                 }
             }
@@ -101,7 +133,7 @@ final class SleepScheduleCoordinator: SleepScheduleManaging {
         evaluateCurrentSchedule()
     }
 
-    private func evaluateCurrentSchedule() {
+    func evaluateCurrentSchedule() {
         guard let desiredPolicy = schedule.policy(at: now(), calendar: calendar) else {
             return
         }
@@ -115,14 +147,66 @@ final class SleepScheduleCoordinator: SleepScheduleManaging {
         sleepController.currentPolicy { [weak self] result in
             guard let self else { return }
             switch result {
-            case .success(let currentPolicy) where currentPolicy == desiredPolicy:
-                self.finishEvaluation()
-            case .success:
-                self.sleepController.setPolicy(desiredPolicy) { [weak self] _ in
-                    self?.finishEvaluation()
+            case .success(let currentPolicy):
+                if self.needsManualPolicySnapshot {
+                    self.needsManualPolicySnapshot = false
+                    self.store.saveManualPolicy(currentPolicy)
+                }
+
+                guard self.schedule.isEnabled else {
+                    self.finishEvaluation()
+                    return
+                }
+
+                if currentPolicy == desiredPolicy {
+                    self.finishEvaluation()
+                } else {
+                    self.sleepController.setPolicy(desiredPolicy) { [weak self] result in
+                        switch result {
+                        case .success:
+                            self?.finishEvaluation()
+                        case .failure:
+                            self?.finishEvaluation(scheduleRetry: true)
+                        }
+                    }
                 }
             case .failure:
                 self.finishEvaluation(scheduleRetry: true)
+            }
+        }
+    }
+
+    private func restoreManualPolicy() {
+        transitionTimer?.invalidate()
+        transitionTimer = nil
+        needsManualPolicySnapshot = false
+
+        guard !evaluationInFlight else {
+            evaluationRequestedAgain = true
+            return
+        }
+        evaluationInFlight = true
+
+        let targetPolicy = store.loadManualPolicy() ?? .allowSystemSleep
+
+        sleepController.currentPolicy { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let currentPolicy):
+                if currentPolicy == targetPolicy {
+                    self.finishEvaluation()
+                } else {
+                    self.sleepController.setPolicy(targetPolicy) { [weak self] result in
+                        switch result {
+                        case .success:
+                            self?.finishEvaluation()
+                        case .failure:
+                            self?.finishEvaluation(scheduleRetry: false)
+                        }
+                    }
+                }
+            case .failure:
+                self.finishEvaluation(scheduleRetry: false)
             }
         }
     }
@@ -132,14 +216,18 @@ final class SleepScheduleCoordinator: SleepScheduleManaging {
 
         if evaluationRequestedAgain {
             evaluationRequestedAgain = false
-            evaluateCurrentSchedule()
+            if schedule.isEnabled {
+                evaluateCurrentSchedule()
+            } else {
+                restoreManualPolicy()
+            }
             return
         }
 
         guard scheduleRetry, schedule.isEnabled else { return }
         transitionTimer?.invalidate()
         let retryTimer = Timer(timeInterval: Self.retryDelay, repeats: false) { [weak self] _ in
-            Task { @MainActor in
+            MainActor.assumeIsolated {
                 self?.rescheduleAndEvaluate()
             }
         }

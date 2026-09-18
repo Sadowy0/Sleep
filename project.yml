@@ -31,6 +31,7 @@ targets:
         buildPhase: resources
     dependencies:
       - sdk: AppKit.framework
+      - sdk: AppIntents.framework
       - sdk: QuartzCore.framework
       - sdk: Security.framework
       - sdk: ServiceManagement.framework

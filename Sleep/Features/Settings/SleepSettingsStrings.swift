@@ -1,73 +1,12 @@
 import Foundation
 
 enum SleepSettingsStrings {
-    static var title: String {
-        String(localized: "sleep.settings.title", defaultValue: "Settings")
-    }
-
-    static var open: String {
-        String(localized: "sleep.settings.open", defaultValue: "Open Settings")
-    }
-
     static var scheduleTitle: String {
         String(localized: "sleep.settings.schedule.title", defaultValue: "Daily Schedule")
     }
 
-    static var enableSchedule: String {
-        String(localized: "sleep.settings.schedule.enable", defaultValue: "Enable daily schedule")
-    }
-
-    static var turnOffSleepAt: String {
-        String(localized: "sleep.settings.schedule.turnOffAt", defaultValue: "Turn off at")
-    }
-
-    static var turnOnSleepAt: String {
-        String(localized: "sleep.settings.schedule.turnOnAt", defaultValue: "Turn on at")
-    }
-
-    static var scheduleDescription: String {
-        String(
-            localized: "sleep.settings.schedule.description",
-            defaultValue: "Sleep stays off between these times while Sleep is running."
-        )
-    }
-
-    static var saveSchedule: String {
-        String(localized: "sleep.settings.schedule.save", defaultValue: "Save schedule")
-    }
-
-    static var scheduleTimesMustDiffer: String {
-        String(
-            localized: "sleep.settings.schedule.invalidTimes",
-            defaultValue: "The two times must be different."
-        )
-    }
-
-    static var scheduleSaved: String {
-        String(localized: "sleep.settings.schedule.saved", defaultValue: "Schedule saved.")
-    }
-
-    static var scheduleDisabled: String {
-        String(localized: "sleep.settings.schedule.disabled", defaultValue: "Schedule is off.")
-    }
-
     static var loginTitle: String {
         String(localized: "sleep.settings.login.title", defaultValue: "Start at login")
-    }
-
-    static var loginDescription: String {
-        String(
-            localized: "sleep.settings.login.description",
-            defaultValue: "Sleep starts automatically after you sign in."
-        )
-    }
-
-    static var loginEnabled: String {
-        String(localized: "sleep.settings.login.enabled", defaultValue: "Start at login is on.")
-    }
-
-    static var loginDisabled: String {
-        String(localized: "sleep.settings.login.disabled", defaultValue: "Start at login is off.")
     }
 
     static var loginNeedsApproval: String {
@@ -96,14 +35,6 @@ enum SleepSettingsStrings {
         String(localized: "sleep.settings.permission.title", defaultValue: "Administrator permission")
     }
 
-    static var permissionChecking: String {
-        String(localized: "sleep.settings.permission.checking", defaultValue: "Checking permission…")
-    }
-
-    static var permissionReady: String {
-        String(localized: "sleep.settings.permission.ready", defaultValue: "Ready")
-    }
-
     static var permissionNeedsRepair: String {
         String(
             localized: "sleep.settings.permission.needsRepair",
@@ -123,6 +54,49 @@ enum SleepSettingsStrings {
         String(
             localized: "sleep.settings.permission.errorMessage",
             defaultValue: "Sleep could not repair administrator permission."
+        )
+    }
+
+    static var tooltipSleepOn: String {
+        String(localized: "sleep.settings.timeline.sleepOn", defaultValue: "Sleep on")
+    }
+
+    static var tooltipSleepOff: String {
+        String(localized: "sleep.settings.timeline.sleepOff", defaultValue: "Sleep off")
+    }
+
+    static var tooltipNow: String {
+        String(localized: "sleep.settings.timeline.now", defaultValue: "Now")
+    }
+
+    static var presetNight: String {
+        String(localized: "sleep.settings.presets.night", defaultValue: "Night")
+    }
+
+    static var presetWork: String {
+        String(localized: "sleep.settings.presets.work", defaultValue: "Work")
+    }
+
+    static var presetHome: String {
+        String(localized: "sleep.settings.presets.home", defaultValue: "Home")
+    }
+
+    static var presetDay: String {
+        String(localized: "sleep.settings.presets.day", defaultValue: "Day")
+    }
+
+    static var presetAllDay: String {
+        String(localized: "sleep.settings.presets.allDay", defaultValue: "24h")
+    }
+
+    static var presetClear: String {
+        String(localized: "sleep.settings.presets.clear", defaultValue: "Clear")
+    }
+
+    static var quickPresetsTitle: String {
+        String(
+            localized: "sleep.settings.presets.quickTitle",
+            defaultValue: "Quick presets (disable sleep):"
         )
     }
 }

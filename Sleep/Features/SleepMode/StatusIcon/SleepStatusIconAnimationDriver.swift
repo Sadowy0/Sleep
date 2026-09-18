@@ -19,13 +19,12 @@ final class SleepStatusIconAnimationDriver {
     typealias ProgressHandler = @MainActor (Double) -> Void
     typealias CompletionHandler = @MainActor () -> Void
 
-    private static let displayLinkFallbackDelay: Duration = .milliseconds(50)
-    private static let displayLinkFallbackFrameInterval: Duration = .milliseconds(16)
-    private static let maximumDisplayLinkFrameGap: TimeInterval = 0.12
+    private static let displayLinkFallbackInterval: TimeInterval = 1.0 / 60.0
+    private static let maximumDisplayLinkFrameGap: TimeInterval = 0.05
 
     private let duration: TimeInterval
     private var displayLink: CADisplayLink?
-    private var fallbackTask: Task<Void, Never>?
+    private var fallbackTimer: Timer?
     private var progressHandler: ProgressHandler?
     private var completionHandler: CompletionHandler?
     private var activeGeneration: Int?
@@ -45,7 +44,7 @@ final class SleepStatusIconAnimationDriver {
 
     isolated deinit {
         displayLink?.invalidate()
-        fallbackTask?.cancel()
+        fallbackTimer?.invalidate()
     }
 
     func start(
@@ -108,53 +107,27 @@ final class SleepStatusIconAnimationDriver {
     }
 
     private func startFallbackWatchdog(for generation: Int) {
-        let fallbackDelay = Self.displayLinkFallbackDelay
-        let fallbackFrameInterval = Self.displayLinkFallbackFrameInterval
-        fallbackTask = Task { @MainActor [weak self] in
-            while !Task.isCancelled {
-                do {
-                    try await Task.sleep(for: fallbackDelay)
-                } catch {
-                    return
-                }
-
-                guard
-                    let self,
-                    self.activeGeneration == generation,
-                    !self.usesFallback
-                else {
-                    return
-                }
-
-                guard self.shouldUseFallback() else {
-                    continue
-                }
-
-                self.usesFallback = true
-                self.displayLink?.invalidate()
-                self.displayLink = nil
-                let startTime =
-                    self.displayLinkStartUptime
-                    ?? ProcessInfo.processInfo.systemUptime
-
-                while !Task.isCancelled {
-                    let elapsed = ProcessInfo.processInfo.systemUptime - startTime
-                    self.advance(elapsed: elapsed, generation: generation)
-                    guard
-                        self.activeGeneration == generation,
-                        elapsed < self.duration
-                    else {
-                        return
-                    }
-
-                    do {
-                        try await Task.sleep(for: fallbackFrameInterval)
-                    } catch {
-                        return
+        fallbackTimer?.invalidate()
+        let timer = Timer(timeInterval: Self.displayLinkFallbackInterval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.activeGeneration == generation else { return }
+                if !self.usesFallback {
+                    guard self.shouldUseFallback() else { return }
+                    self.usesFallback = true
+                    self.displayLink?.invalidate()
+                    self.displayLink = nil
+                    if self.displayLinkStartUptime == nil {
+                        self.displayLinkStartUptime = ProcessInfo.processInfo.systemUptime
                     }
                 }
+
+                let startTime = self.displayLinkStartUptime ?? ProcessInfo.processInfo.systemUptime
+                let elapsed = ProcessInfo.processInfo.systemUptime - startTime
+                self.advance(elapsed: elapsed, generation: generation)
             }
         }
+        fallbackTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
     }
 
     private func shouldUseFallback() -> Bool {
@@ -195,8 +168,8 @@ final class SleepStatusIconAnimationDriver {
     private func clearAnimationResources() {
         displayLink?.invalidate()
         displayLink = nil
-        fallbackTask?.cancel()
-        fallbackTask = nil
+        fallbackTimer?.invalidate()
+        fallbackTimer = nil
         progressHandler = nil
         completionHandler = nil
         displayLinkStartTimestamp = nil

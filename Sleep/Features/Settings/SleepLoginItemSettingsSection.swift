@@ -5,9 +5,9 @@ final class SleepLoginItemSettingsSection: NSStackView {
     private let loginItemManager: any LoginItemManaging
     private let errorPresenter: any SleepSettingsErrorPresenting
 
-    private let loginToggle = CompactToggleSwitch()
-    private let approvalLabel = SleepSettingsSectionLayout.makeSecondaryLabel()
-    private let openLoginItemsButton = NSButton()
+    let loginToggle = CompactToggleSwitch()
+    let approvalLabel = SleepSettingsSectionLayout.makeSecondaryLabel()
+    let openLoginItemsButton = NSButton()
 
     init(
         loginItemManager: any LoginItemManaging,
@@ -19,6 +19,7 @@ final class SleepLoginItemSettingsSection: NSStackView {
         super.init(frame: .zero)
         configureControls()
         buildLayout()
+        reload()
     }
 
     @available(*, unavailable)
@@ -48,6 +49,7 @@ final class SleepLoginItemSettingsSection: NSStackView {
     private func configureControls() {
         loginToggle.target = self
         loginToggle.action = #selector(loginItemChanged)
+        loginToggle.setAccessibilityLabel(SleepSettingsStrings.loginTitle)
 
         approvalLabel.isHidden = true
 
@@ -81,7 +83,7 @@ final class SleepLoginItemSettingsSection: NSStackView {
         addArrangedSubview(openLoginItemsButton)
     }
 
-    @objc private func loginItemChanged() {
+    @objc func loginItemChanged() {
         do {
             try loginItemManager.setEnabled(loginToggle.state == .on)
             reload()
@@ -94,7 +96,7 @@ final class SleepLoginItemSettingsSection: NSStackView {
         }
     }
 
-    @objc private func openLoginItems() {
+    @objc func openLoginItems() {
         loginItemManager.openLoginItemsSettings()
     }
 }

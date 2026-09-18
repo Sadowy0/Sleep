@@ -127,9 +127,12 @@ final class SleepScheduleCoordinatorTests: XCTestCase {
 private final class ScheduleStoreSpy: SleepScheduleStoring {
     private let loadedSchedule: SleepSchedule
     private(set) var savedSchedules: [SleepSchedule] = []
+    private(set) var savedManualPolicies: [SleepPolicy] = []
+    var manualPolicy: SleepPolicy?
 
-    init(schedule: SleepSchedule) {
+    init(schedule: SleepSchedule, manualPolicy: SleepPolicy? = nil) {
         loadedSchedule = schedule
+        self.manualPolicy = manualPolicy
     }
 
     func loadSchedule() -> SleepSchedule {
@@ -138,6 +141,15 @@ private final class ScheduleStoreSpy: SleepScheduleStoring {
 
     func saveSchedule(_ schedule: SleepSchedule) {
         savedSchedules.append(schedule)
+    }
+
+    func loadManualPolicy() -> SleepPolicy? {
+        manualPolicy
+    }
+
+    func saveManualPolicy(_ policy: SleepPolicy) {
+        manualPolicy = policy
+        savedManualPolicies.append(policy)
     }
 }
 

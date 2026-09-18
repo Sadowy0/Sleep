@@ -182,6 +182,71 @@ final class SleepStatusIconPresenterTests: XCTestCase {
         XCTAssertTrue(finalImage === statusItem.button?.image)
     }
 
+    func testPresenterRefreshUpdatesImage() {
+        let statusItem = makeStatusItem()
+        defer { NSStatusBar.system.removeStatusItem(statusItem) }
+
+        let presenter = SleepStatusIconPresenter(
+            button: statusItem.button,
+            reduceMotionProvider: { true }
+        )
+        presenter.display(
+            policy: .preventSystemSleep,
+            statusDescription: "System sleep is off",
+            animate: false
+        )
+        let initialImage = statusItem.button?.image
+        XCTAssertNotNil(initialImage)
+
+        presenter.refresh(animate: false)
+        XCTAssertNotNil(statusItem.button?.image)
+    }
+
+    func testPresenterDisplayPendingSetsCorrectStateAndClearsDisplayedPolicy() {
+        let statusItem = makeStatusItem()
+        defer { NSStatusBar.system.removeStatusItem(statusItem) }
+
+        let presenter = SleepStatusIconPresenter(
+            button: statusItem.button,
+            reduceMotionProvider: { true }
+        )
+        presenter.display(
+            policy: .allowSystemSleep,
+            statusDescription: "System sleep is on",
+            animate: false
+        )
+        XCTAssertEqual(statusItem.button?.toolTip, "System sleep is on")
+
+        presenter.displayPending(statusDescription: "Checking system sleep…")
+        XCTAssertEqual(statusItem.button?.toolTip, "Checking system sleep…")
+        XCTAssertEqual(statusItem.button?.title, "")
+        XCTAssertNotNil(statusItem.button?.image)
+    }
+
+    func testPresenterRefreshWithAnimationEnabled() async throws {
+        let statusItem = makeStatusItem()
+        defer { NSStatusBar.system.removeStatusItem(statusItem) }
+
+        let presenter = SleepStatusIconPresenter(
+            button: statusItem.button,
+            reduceMotionProvider: { false },
+            animationDuration: 0.20
+        )
+        presenter.display(
+            policy: .allowSystemSleep,
+            statusDescription: "System sleep is on",
+            animate: false
+        )
+        presenter.refresh(animate: true)
+
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertNotNil(statusItem.button?.image)
+        XCTAssertEqual(
+            statusItem.button?.image?.tiffRepresentation,
+            SleepModeIconFactory.image(for: .allowSystemSleep)?.tiffRepresentation
+        )
+    }
+
     private func makeStatusItem() -> NSStatusItem {
         NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     }

@@ -54,8 +54,18 @@ private final class MainActorResultReceiver<Value>: @unchecked Sendable {
 
     func receive(_ result: Result<Value, Error>) {
         let transfer = ResultTransfer(result)
-        DispatchQueue.main.async { @MainActor [completion, transfer] in
-            completion(transfer.result)
+        let completion = self.completion
+        if Thread.isMainThread {
+            MainActor.assumeIsolated {
+                completion(transfer.result)
+            }
+        } else {
+            CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) {
+                MainActor.assumeIsolated {
+                    completion(transfer.result)
+                }
+            }
+            CFRunLoopWakeUp(CFRunLoopGetMain())
         }
     }
 }

@@ -5,8 +5,8 @@ final class SleepPermissionSettingsSection: NSStackView {
     private let permissionManager: any SystemSleepPermissionManaging
     private let errorPresenter: any SleepSettingsErrorPresenting
 
-    private let needsRepairLabel = SleepSettingsSectionLayout.makeSecondaryLabel()
-    private let repairPermissionButton = NSButton()
+    let needsRepairLabel = SleepSettingsSectionLayout.makeSecondaryLabel()
+    let repairPermissionButton = NSButton()
     private var requestGeneration = 0
 
     var onStatusChange: (@MainActor (SystemSleepPermissionStatus) -> Void)?
@@ -27,6 +27,7 @@ final class SleepPermissionSettingsSection: NSStackView {
         )
         // Hidden by default when permissions are granted/ready
         isHidden = true
+        reload()
     }
 
     @available(*, unavailable)
@@ -82,7 +83,7 @@ final class SleepPermissionSettingsSection: NSStackView {
         onStatusChange?(status)
     }
 
-    @objc private func repairPermission() {
+    @objc func repairPermission() {
         requestGeneration &+= 1
         let generation = requestGeneration
         displayCheckingState()

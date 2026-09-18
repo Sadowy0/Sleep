@@ -22,15 +22,6 @@ enum SleepModeIconTimeline {
         secondStarProgress: 0
     )
 
-    static func appearance(for policy: SleepPolicy) -> SleepModeIconAppearance {
-        switch policy {
-        case .allowSystemSleep:
-            enabled
-        case .preventSystemSleep:
-            disabled
-        }
-    }
-
     static func appearances(
         from previousPolicy: SleepPolicy,
         to policy: SleepPolicy
