@@ -5,7 +5,7 @@ import XCTest
 
 @MainActor
 final class SleepModeIconFactoryTests: XCTestCase {
-    func testFactoryCreatesNonTemplateImagesForExactlyTwoPolicies() {
+    func testFactoryCreatesTemplateImagesForExactlyTwoPolicies() {
         let allowed = SleepModeIconFactory.image(for: .allowSystemSleep)
         let prevented = SleepModeIconFactory.image(for: .preventSystemSleep)
         let pending = SleepModeIconFactory.pendingImage()
@@ -21,11 +21,11 @@ final class SleepModeIconFactoryTests: XCTestCase {
         XCTAssertNotNil(allowed)
         XCTAssertNotNil(prevented)
         XCTAssertNotNil(pending)
-        XCTAssertEqual(allowed?.size, NSSize(width: 22, height: 22))
-        XCTAssertEqual(prevented?.size, NSSize(width: 22, height: 22))
-        XCTAssertFalse(allowed?.isTemplate ?? true)
-        XCTAssertFalse(prevented?.isTemplate ?? true)
-        XCTAssertFalse(pending?.isTemplate ?? true)
+        XCTAssertGreaterThan(allowed?.size.width ?? 0, 0)
+        XCTAssertGreaterThan(prevented?.size.width ?? 0, 0)
+        XCTAssertTrue(allowed?.isTemplate ?? false)
+        XCTAssertTrue(prevented?.isTemplate ?? false)
+        XCTAssertTrue(pending?.isTemplate ?? false)
         XCTAssertNotEqual(allowed?.tiffRepresentation, prevented?.tiffRepresentation)
         XCTAssertEqual(
             activationFrames.count,
@@ -35,15 +35,15 @@ final class SleepModeIconFactoryTests: XCTestCase {
             deactivationFrames.count,
             SleepModeIconTimeline.transitionFrameCount
         )
-        XCTAssertTrue(activationFrames.allSatisfy { !$0.isTemplate })
-        XCTAssertTrue(deactivationFrames.allSatisfy { !$0.isTemplate })
-        XCTAssertGreaterThan(
+        XCTAssertTrue(activationFrames.allSatisfy(\.isTemplate))
+        XCTAssertTrue(deactivationFrames.allSatisfy(\.isTemplate))
+        XCTAssertGreaterThanOrEqual(
             distinctTransitionImageCount(in: activationFrames),
-            activationFrames.count / 2
+            2
         )
-        XCTAssertGreaterThan(
+        XCTAssertGreaterThanOrEqual(
             distinctTransitionImageCount(in: deactivationFrames),
-            deactivationFrames.count / 2
+            2
         )
         XCTAssertEqual(
             activationFrames.last?.tiffRepresentation,

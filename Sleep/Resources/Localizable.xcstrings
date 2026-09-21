@@ -2437,6 +2437,45 @@
         }
       }
     },
+    "sleep.settings.focusApplication.selected": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Focus ends when %@ closes." } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Sesja kończy się, gdy %@ zostanie zamknięta." } },
+        "de": { "stringUnit": { "state": "translated", "value": "Der Fokus endet, wenn %@ geschlossen wird." } },
+        "es": { "stringUnit": { "state": "translated", "value": "El enfoque termina cuando se cierra %@." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Le focus se termine lorsque %@ se ferme." } },
+        "it": { "stringUnit": { "state": "translated", "value": "La sessione termina quando %@ viene chiusa." } },
+        "pt-BR": { "stringUnit": { "state": "translated", "value": "O foco termina quando %@ é fechado." } },
+        "uk": { "stringUnit": { "state": "translated", "value": "Фокус завершується, коли %@ закривається." } },
+        "ja": { "stringUnit": { "state": "translated", "value": "%@ を閉じると集中セッションが終了します。" } }
+      }
+    },
+    "sleep.settings.focusApplication.hideOthers": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Hide other apps" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Ukryj inne aplikacje" } },
+        "de": { "stringUnit": { "state": "translated", "value": "Andere Apps ausblenden" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Ocultar otras apps" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Masquer les autres apps" } },
+        "it": { "stringUnit": { "state": "translated", "value": "Nascondi le altre app" } },
+        "pt-BR": { "stringUnit": { "state": "translated", "value": "Ocultar outros apps" } },
+        "uk": { "stringUnit": { "state": "translated", "value": "Сховати інші програми" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "ほかのアプリを隠す" } }
+      }
+    },
+    "sleep.settings.focusApplication.title": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Focus application" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Aplikacja fokusowa" } },
+        "de": { "stringUnit": { "state": "translated", "value": "Fokus-App" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Aplicación de enfoque" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Application de concentration" } },
+        "it": { "stringUnit": { "state": "translated", "value": "App per la concentrazione" } },
+        "pt-BR": { "stringUnit": { "state": "translated", "value": "Aplicativo de foco" } },
+        "uk": { "stringUnit": { "state": "translated", "value": "Програма фокусу" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "集中するアプリ" } }
+      }
+    },
     "sleep.settings.presets.day": {
       "localizations": {
         "en": {

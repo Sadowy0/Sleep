@@ -18,8 +18,13 @@ printf '\n'
 
 printf '==> [3/4] Running unit tests with Code Coverage enabled...\n'
 killall Sleep 2>/dev/null || true
-derived_data_path="/tmp/SleepCIDerivedData"
-rm -rf "$derived_data_path"
+derived_data_path=$(mktemp -d /tmp/Sleep-ci-derived-data.XXXXXX)
+
+cleanup() {
+    [ ! -e "$derived_data_path" ] || rm -rf "$derived_data_path"
+}
+
+trap cleanup EXIT HUP INT TERM
 
 xcodebuild test \
     -project "$project_root/Sleep.xcodeproj" \

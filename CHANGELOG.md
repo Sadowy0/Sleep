@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.9.0] - 2026-09-20
+
+### Added
+- **Focus application icons**: choose one of the currently running regular apps directly in Sleep Settings. The choice is stored locally and a focus session ends when that app closes.
+- **Process-scoped idle-sleep assertion**: Focus uses one IOKit assertion owned by Sleep, so the display may sleep normally and no global `pmset` setting is changed.
+
+### Changed
+- **Reliable menu-bar actions**: a left click directly starts or stops the focus session; a right or Control-click shows only Sleep Settings and Quit.
+- **Single-copy local installation**: install and CI builds use temporary derived-data directories that are cleaned on exit; `/Applications/Sleep.app` is the only durable app bundle created by the scripts.
+
+### Removed
+- **Local event click monitor**: the former monitor could miss status-item clicks and has been removed.
+
+---
+
 ## [2.8.1] - 2026-09-18
 
 ### Changed

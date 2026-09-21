@@ -4,8 +4,14 @@ set -eu
 
 project_root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
 derived_data=${SLEEP_DERIVED_DATA_PATH:-}
+owns_derived_data=false
 installed_application=/Applications/Sleep.app
 staging_directory=$(mktemp -d /tmp/Sleep-install-staging.XXXXXX)
+
+if [ -z "$derived_data" ]; then
+    derived_data=$(mktemp -d /tmp/Sleep-install-derived-data.XXXXXX)
+    owns_derived_data=true
+fi
 
 fail() {
     printf '%s\n' "error: Sleep install: $1" >&2
@@ -19,6 +25,9 @@ esac
 
 cleanup() {
     [ ! -e "$staging_directory" ] || /bin/rm -rf "$staging_directory"
+    if [ "$owns_derived_data" = true ]; then
+        [ ! -e "$derived_data" ] || /bin/rm -rf "$derived_data"
+    fi
 }
 
 trap cleanup EXIT
@@ -38,23 +47,8 @@ build_release() {
         build
 }
 
-if [ -n "$derived_data" ]
-then
-    build_release -derivedDataPath "$derived_data"
-    application_path="$derived_data/Build/Products/Release/Sleep.app"
-else
-    build_release
-    built_products_directory=$(
-        /usr/bin/xcodebuild \
-            -project "$project_root/Sleep.xcodeproj" \
-            -scheme Sleep \
-            -configuration Release \
-            -showBuildSettings |
-            /usr/bin/awk '/^[[:space:]]*TARGET_BUILD_DIR = / { sub(/^[[:space:]]*TARGET_BUILD_DIR = /, ""); print; exit }'
-    )
-    [ -n "$built_products_directory" ] || fail 'could not locate the Release build product'
-    application_path="$built_products_directory/Sleep.app"
-fi
+build_release -derivedDataPath "$derived_data"
+application_path="$derived_data/Build/Products/Release/Sleep.app"
 [ -d "$application_path" ] || fail 'missing local Release app'
 [ ! -L "$installed_application" ] || fail 'installation destination must not be a symbolic link'
 [ ! -e "$installed_application" ] || [ -d "$installed_application" ] ||

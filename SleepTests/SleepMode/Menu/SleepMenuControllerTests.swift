@@ -11,15 +11,16 @@ final class SleepMenuControllerTests: XCTestCase {
 
         let sleepController = SleepPolicyControllerSpy(currentPolicy: .allowSystemSleep)
         let presenter = SleepStatusPresenterSpy()
-        _ = SleepMenuController(
+        let controller = SleepMenuController(
             statusItem: statusItem,
             sleepController: sleepController,
             iconPresenter: presenter,
             failureAlertPresenter: { _, _ in }
         )
 
-        XCTAssertEqual(statusItem.menu?.items.first?.title, SleepModeStrings.turnOffSleep)
-        XCTAssertEqual(statusItem.menu?.items.first?.state, .off)
+        XCTAssertNil(statusItem.menu)
+        XCTAssertEqual(controller.mainMenuItems.first?.title, SleepModeStrings.turnOffSleep)
+        XCTAssertEqual(controller.mainMenuItems.first?.state, .off)
         XCTAssertEqual(presenter.lastDisplay?.policy, .allowSystemSleep)
         XCTAssertFalse(presenter.lastDisplay?.animate ?? true)
     }
@@ -37,43 +38,87 @@ final class SleepMenuControllerTests: XCTestCase {
             failureAlertPresenter: { _, _ in }
         )
 
-        guard let menu = statusItem.menu else {
-            return XCTFail("Expected menu to be installed")
-        }
-        XCTAssertEqual(menu.items.count, 3)
-        XCTAssertEqual(menu.items[0].title, SleepModeStrings.turnOffSleep)
-        XCTAssertEqual(menu.items[0].state, .off)
-        XCTAssertTrue(menu.items[1].isSeparatorItem)
-        XCTAssertEqual(menu.items[2].title, SleepModeStrings.settings)
-        XCTAssertEqual(menu.items[2].state, .off)
-        XCTAssertFalse(menu.items.contains { $0.title == "Quit" })
+        let items = controller.mainMenuItems
+        XCTAssertEqual(items.count, 3)
+        XCTAssertEqual(items[0].title, SleepModeStrings.turnOffSleep)
+        XCTAssertEqual(items[0].state, .off)
+        XCTAssertTrue(items[1].isSeparatorItem)
+        XCTAssertEqual(items[2].title, SleepModeStrings.settings)
+        XCTAssertEqual(items[2].state, .off)
+        XCTAssertFalse(items.contains { $0.title == "Quit" })
 
-        guard let target = menu.items[2].target as? NSObject,
-              let action = menu.items[2].action else {
+        guard let target = items[2].target as? NSObject,
+              let action = items[2].action else {
             return XCTFail("Expected settings item to have target and action")
         }
-        target.perform(action, with: menu.items[2])
+        target.perform(action, with: items[2])
         XCTAssertEqual(settingsOpenRequests, 1)
         withExtendedLifetime(controller) {}
     }
 
-    func testContextMenuContainsQuitSleepItem() {
+    func testContextMenuContainsStartAtLoginAboveQuit() {
         let statusItem = makeStatusItem()
         defer { NSStatusBar.system.removeStatusItem(statusItem) }
 
+        let loginItemManager = LoginItemManagerSpy()
         let controller = SleepMenuController(
             statusItem: statusItem,
             sleepController: SleepPolicyControllerSpy(currentPolicy: .allowSystemSleep),
             iconPresenter: SleepStatusPresenterSpy(),
+            loginItemManager: loginItemManager,
             failureAlertPresenter: { _, _ in }
         )
 
         let items = controller.contextMenuItems
-        XCTAssertEqual(items.count, 1)
-        XCTAssertEqual(items.first?.title, SleepModeStrings.quit)
-        XCTAssertEqual(items.first?.keyEquivalent, "")
-        XCTAssertEqual(items.first?.action, #selector(SleepMenuController.quitApp))
+        XCTAssertEqual(items.count, 3)
+        XCTAssertEqual(items[0].title, SleepSettingsStrings.loginTitle)
+        XCTAssertEqual(items[0].state, .off)
+        XCTAssertTrue(items[1].isSeparatorItem)
+        XCTAssertEqual(items[2].title, SleepModeStrings.quit)
+        XCTAssertEqual(items[2].keyEquivalent, "")
+        XCTAssertEqual(items[2].action, #selector(SleepMenuController.quitApp))
         withExtendedLifetime(controller) {}
+    }
+
+    func testStartAtLoginMenuItemTogglesTheAppLoginItem() {
+        let manager = LoginItemManagerSpy()
+        let controller = SleepMenuLoginItemController(
+            loginItemManager: manager,
+            failureAlertPresenter: { _, _ in }
+        )
+        controller.reload()
+
+        guard let target = controller.menuItem.target as? NSObject,
+              let action = controller.menuItem.action else {
+            return XCTFail("Expected Start at Login action")
+        }
+        target.perform(action, with: controller.menuItem)
+
+        XCTAssertEqual(manager.setEnabledRequests, [true])
+        XCTAssertEqual(controller.menuItem.state, .on)
+    }
+
+    func testDownwardDragRecognizesSettingsGesture() {
+        let recognizer = SleepStatusItemGestureRecognizer(minimumDownwardDistance: 8)
+
+        XCTAssertEqual(recognizer.handle(mouseEvent(.leftMouseDown, y: 16)), .ignored)
+        XCTAssertEqual(recognizer.handle(mouseEvent(.leftMouseUp, y: 7)), .showSettings)
+    }
+
+    func testTapRecognizesPrimaryActionInsteadOfSettingsGesture() {
+        let recognizer = SleepStatusItemGestureRecognizer(minimumDownwardDistance: 8)
+
+        XCTAssertEqual(recognizer.handle(mouseEvent(.leftMouseDown, y: 16)), .ignored)
+        XCTAssertEqual(recognizer.handle(mouseEvent(.leftMouseUp, y: 15)), .primaryAction)
+    }
+
+    func testDownwardTrackpadScrollOpensSettingsAfterThreshold() {
+        var recognizer = SleepStatusItemScrollRecognizer(activationDistance: 12)
+
+        XCTAssertFalse(recognizer.handle(verticalDelta: 5))
+        XCTAssertTrue(recognizer.handle(verticalDelta: 7))
+        XCTAssertFalse(recognizer.handle(verticalDelta: 7))
+        XCTAssertFalse(recognizer.handle(verticalDelta: -2))
     }
 
     func testSuccessfulToggleWritesPersistentPolicyAndUpdatesVerifiedUI() {
@@ -93,8 +138,8 @@ final class SleepMenuControllerTests: XCTestCase {
 
         XCTAssertEqual(sleepController.setRequests, [.preventSystemSleep])
         XCTAssertEqual(sleepController.currentPolicyValue, .preventSystemSleep)
-        XCTAssertEqual(statusItem.menu?.items.first?.title, SleepModeStrings.turnOnSleep)
-        XCTAssertEqual(statusItem.menu?.items.first?.state, .off)
+        XCTAssertEqual(controller.mainMenuItems.first?.title, SleepModeStrings.turnOnSleep)
+        XCTAssertEqual(controller.mainMenuItems.first?.state, .off)
         XCTAssertEqual(presenter.lastDisplay?.policy, .preventSystemSleep)
         XCTAssertTrue(presenter.lastDisplay?.animate ?? false)
     }
@@ -117,7 +162,7 @@ final class SleepMenuControllerTests: XCTestCase {
             object: SleepPolicy.preventSystemSleep
         )
 
-        XCTAssertEqual(statusItem.menu?.items.first?.title, SleepModeStrings.turnOnSleep)
+        XCTAssertEqual(controller.mainMenuItems.first?.title, SleepModeStrings.turnOnSleep)
         XCTAssertEqual(presenter.lastDisplay?.policy, .preventSystemSleep)
         XCTAssertTrue(presenter.lastDisplay?.animate ?? false)
         withExtendedLifetime(controller) {}
@@ -144,7 +189,7 @@ final class SleepMenuControllerTests: XCTestCase {
 
         XCTAssertEqual(sleepController.currentPolicyValue, .allowSystemSleep)
         XCTAssertEqual(sleepController.setRequests, [.preventSystemSleep])
-        XCTAssertEqual(statusItem.menu?.items.first?.title, SleepModeStrings.turnOffSleep)
+        XCTAssertEqual(controller.mainMenuItems.first?.title, SleepModeStrings.turnOffSleep)
         XCTAssertEqual(presenter.lastDisplay?.policy, .allowSystemSleep)
         XCTAssertFalse(presenter.lastDisplay?.animate ?? true)
         XCTAssertEqual(alerts.count, 1)
@@ -168,7 +213,7 @@ final class SleepMenuControllerTests: XCTestCase {
 
         controller.performPrimaryAction()
 
-        XCTAssertEqual(statusItem.menu?.items.first?.title, SleepModeStrings.turnOffSleep)
+        XCTAssertEqual(controller.mainMenuItems.first?.title, SleepModeStrings.turnOffSleep)
         XCTAssertTrue(alerts.isEmpty)
     }
 
@@ -185,10 +230,10 @@ final class SleepMenuControllerTests: XCTestCase {
         )
 
         let allowedTitles = [SleepModeStrings.turnOffSleep, SleepModeStrings.turnOnSleep]
-        XCTAssertTrue(allowedTitles.contains(statusItem.menu?.items.first?.title ?? ""))
+        XCTAssertTrue(allowedTitles.contains(controller.mainMenuItems.first?.title ?? ""))
 
         controller.performPrimaryAction()
-        XCTAssertTrue(allowedTitles.contains(statusItem.menu?.items.first?.title ?? ""))
+        XCTAssertTrue(allowedTitles.contains(controller.mainMenuItems.first?.title ?? ""))
     }
 
     func testOpeningMenuReadsCurrentPolicyWithoutWritingIt() {
@@ -203,11 +248,8 @@ final class SleepMenuControllerTests: XCTestCase {
             failureAlertPresenter: { _, _ in }
         )
 
-        guard let menu = statusItem.menu else {
-            return XCTFail("Sleep menu was not installed")
-        }
-        controller.menuWillOpen(menu)
-        controller.menuWillOpen(menu)
+        controller.refreshPolicy()
+        controller.refreshPolicy()
 
         XCTAssertEqual(sleepController.currentPolicyRequests, 3)
         XCTAssertTrue(sleepController.setRequests.isEmpty)
@@ -215,6 +257,20 @@ final class SleepMenuControllerTests: XCTestCase {
 
     private func makeStatusItem() -> NSStatusItem {
         NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    }
+
+    private func mouseEvent(_ type: NSEvent.EventType, y: CGFloat) -> NSEvent {
+        NSEvent.mouseEvent(
+            with: type,
+            location: NSPoint(x: 2, y: y),
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 1,
+            pressure: 1
+        )!
     }
 }
 
@@ -289,6 +345,21 @@ private final class SleepStatusPresenterSpy: SleepStatusPresenting {
     }
 
     func refresh(animate: Bool) {}
+}
+
+@MainActor
+private final class LoginItemManagerSpy: LoginItemManaging {
+    var status: LoginItemStatus = .notRegistered
+    private(set) var setEnabledRequests: [Bool] = []
+
+    func currentStatus() -> LoginItemStatus { status }
+
+    func setEnabled(_ enabled: Bool) throws {
+        setEnabledRequests.append(enabled)
+        status = enabled ? .enabled : .notRegistered
+    }
+
+    func openLoginItemsSettings() {}
 }
 
 private enum MenuTestError: Error {

@@ -114,7 +114,7 @@ final class HourTimelineView: NSView {
         let barWidth = max(slotWidth - 2.5, 3.5)
         let nowHour = currentHourProvider()
 
-        // Draw micro legend on the left: ON at top, OFF at bottom
+        // Draw the sun/moon legend on the left.
         HourTimelineGeometry.drawMicroLegend(
             bounds: bounds,
             barBottom: barBottom,

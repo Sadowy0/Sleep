@@ -21,14 +21,17 @@ require_file() {
 for required_directory in \
     Sleep/App \
     Sleep/Domain \
+    Sleep/Features/Focus \
     Sleep/Features/Settings \
     Sleep/Features/SleepMode/Menu \
     Sleep/Features/SleepMode/StatusIcon \
     Sleep/Platform/LoginItem \
+    Sleep/Platform/PowerAssertion \
     Sleep/Platform/Settings \
     Sleep/Platform/SystemSleep \
     Sleep/Resources/Assets.xcassets \
     SleepTests/Domain \
+    SleepTests/Features/Focus \
     SleepTests/Features/Settings \
     SleepTests/Platform \
     SleepTests/Platform/Settings \
@@ -50,7 +53,11 @@ for required_file in \
     Sleep/Domain/SleepPolicyControlling.swift \
     Sleep/Domain/SleepPolicyError.swift \
     Sleep/Domain/SleepSchedule.swift \
+    Sleep/Features/Focus/FocusApplicationWorkspace.swift \
+    Sleep/Features/Focus/FocusPowerMonitor.swift \
+    Sleep/Features/Focus/FocusSessionController.swift \
     Sleep/Features/Settings/HourAccessibilityElement.swift \
+    Sleep/Features/Settings/FocusApplicationSettingsSection.swift \
     Sleep/Features/Settings/HourTimelineGeometry.swift \
     Sleep/Features/Settings/HourTimelineView.swift \
     Sleep/Features/Settings/PresetPillButton.swift \
@@ -64,9 +71,10 @@ for required_file in \
     Sleep/Features/Settings/SleepSettingsSectionLayout.swift \
     Sleep/Features/Settings/SleepSettingsStrings.swift \
     Sleep/Features/Settings/SleepSettingsWindowController.swift \
-    Sleep/Features/SleepMode/Menu/SleepMenuClickMonitor.swift \
     Sleep/Features/SleepMode/Menu/SleepMenuController.swift \
+    Sleep/Features/SleepMode/Menu/SleepMenuLoginItemController.swift \
     Sleep/Features/SleepMode/Menu/SleepMenuSystemEventObserver.swift \
+    Sleep/Features/SleepMode/Menu/SleepStatusItemGestureRecognizer.swift \
     Sleep/Features/SleepMode/Menu/SleepModeStrings.swift \
     Sleep/Features/SleepMode/StatusIcon/SleepModeIconFactory.swift \
     Sleep/Features/SleepMode/StatusIcon/SleepModeIconGlyphExtractor.swift \
@@ -76,6 +84,9 @@ for required_file in \
     Sleep/Resources/Info.plist \
     Sleep/Resources/Localizable.xcstrings \
     Sleep/Platform/LoginItem/LoginItemController.swift \
+    Sleep/Platform/PowerAssertion/SleepAssertionController.swift \
+    Sleep/Platform/Settings/FocusApplicationTargetStore.swift \
+    Sleep/Platform/Settings/FocusEnergySettingsStore.swift \
     Sleep/Platform/Settings/SleepScheduleStore.swift \
     Sleep/Platform/SystemSleep/PrivilegedPMSetAuthorization.c \
     Sleep/Platform/SystemSleep/PrivilegedPMSetAuthorization.h \
@@ -86,9 +97,12 @@ for required_file in \
     Sleep/Platform/SystemSleep/SystemSleepPolicyStore.swift \
     Sleep/Platform/SystemSleep/SystemSleepPolicyController.swift \
     SleepTests/Domain/SleepScheduleTests.swift \
+    SleepTests/Features/Focus/FocusSessionControllerTests.swift \
     SleepTests/Features/Settings/SleepScheduleCoordinatorPresetTests.swift \
     SleepTests/Features/Settings/SleepScheduleCoordinatorTests.swift \
     SleepTests/Platform/Settings/SleepScheduleStoreTests.swift \
+    SleepTests/Platform/Settings/FocusEnergySettingsStoreTests.swift \
+    SleepTests/Platform/PowerAssertion/SleepAssertionControllerTests.swift \
     SleepTests/Platform/SystemSleepPolicyStoreTests.swift \
     SleepTests/SleepMode/Menu/SleepMenuControllerEventsTests.swift \
     SleepTests/SleepMode/Menu/SleepMenuControllerTests.swift \
@@ -161,6 +175,10 @@ Sleep/Domain/SleepPolicy.swift
 Sleep/Domain/SleepPolicyControlling.swift
 Sleep/Domain/SleepPolicyError.swift
 Sleep/Domain/SleepSchedule.swift
+Sleep/Features/Focus/FocusApplicationWorkspace.swift
+Sleep/Features/Focus/FocusPowerMonitor.swift
+Sleep/Features/Focus/FocusSessionController.swift
+Sleep/Features/Settings/FocusApplicationSettingsSection.swift
 Sleep/Features/Settings/HourAccessibilityElement.swift
 Sleep/Features/Settings/HourTimelineGeometry.swift
 Sleep/Features/Settings/HourTimelineView.swift
@@ -175,16 +193,20 @@ Sleep/Features/Settings/SleepSettingsErrorPresenter.swift
 Sleep/Features/Settings/SleepSettingsSectionLayout.swift
 Sleep/Features/Settings/SleepSettingsStrings.swift
 Sleep/Features/Settings/SleepSettingsWindowController.swift
-Sleep/Features/SleepMode/Menu/SleepMenuClickMonitor.swift
 Sleep/Features/SleepMode/Menu/SleepMenuController.swift
+Sleep/Features/SleepMode/Menu/SleepMenuLoginItemController.swift
 Sleep/Features/SleepMode/Menu/SleepMenuSystemEventObserver.swift
 Sleep/Features/SleepMode/Menu/SleepModeStrings.swift
+Sleep/Features/SleepMode/Menu/SleepStatusItemGestureRecognizer.swift
 Sleep/Features/SleepMode/StatusIcon/SleepModeIconFactory.swift
 Sleep/Features/SleepMode/StatusIcon/SleepModeIconGlyphExtractor.swift
 Sleep/Features/SleepMode/StatusIcon/SleepModeIconTimeline.swift
 Sleep/Features/SleepMode/StatusIcon/SleepStatusIconAnimationDriver.swift
 Sleep/Features/SleepMode/StatusIcon/SleepStatusIconPresenter.swift
 Sleep/Platform/LoginItem/LoginItemController.swift
+Sleep/Platform/PowerAssertion/SleepAssertionController.swift
+Sleep/Platform/Settings/FocusApplicationTargetStore.swift
+Sleep/Platform/Settings/FocusEnergySettingsStore.swift
 Sleep/Platform/Settings/SleepScheduleStore.swift
 Sleep/Platform/SystemSleep/PMSetCommand.swift
 Sleep/Platform/SystemSleep/PMSetCommandExecutor.swift
@@ -202,8 +224,12 @@ actual_application_sources=$(
     fail "unexpected application source layout"
 
 expected_test_sources='SleepTests/Domain/SleepScheduleTests.swift
+SleepTests/Features/Focus/FocusSessionControllerTests.swift
 SleepTests/Features/Settings/SleepScheduleCoordinatorPresetTests.swift
 SleepTests/Features/Settings/SleepScheduleCoordinatorTests.swift
+SleepTests/Platform/PowerAssertion/SleepAssertionControllerTests.swift
+SleepTests/Platform/Settings/FocusApplicationTargetStoreTests.swift
+SleepTests/Platform/Settings/FocusEnergySettingsStoreTests.swift
 SleepTests/Platform/Settings/SleepScheduleStoreTests.swift
 SleepTests/Platform/SystemSleepPolicyStoreTests.swift
 SleepTests/SleepMode/Menu/SleepMenuControllerEventsTests.swift
@@ -230,7 +256,6 @@ for prohibited in \
     'NSXPCListener' \
     'SleepPowerService' \
     'Developer ID' \
-    'IOPMAssertion' \
     '/usr/bin/osascript'
 do
     if rg -n -F "$prohibited" Sleep >/dev/null

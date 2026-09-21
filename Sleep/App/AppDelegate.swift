@@ -9,8 +9,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var menuController: SleepMenuController?
     private var settingsWindowController: SleepSettingsWindowController?
     private var scheduleCoordinator: SleepScheduleCoordinator?
-    let sleepPolicyController = SystemSleepPolicyController()
+    private var focusSessionController: FocusSessionController?
+    let sleepPolicyController = SleepAssertionController()
     let scheduleStore = UserDefaultsSleepScheduleStore()
+    let focusApplicationStore = UserDefaultsFocusApplicationTargetStore()
+    let focusEnergySettings = UserDefaultsFocusEnergySettingsStore()
+    let loginItemController = LoginItemController()
+    private var focusApplicationTerminationObserver: NSObjectProtocol?
+    private var focusApplicationLaunchObserver: NSObjectProtocol?
+    private var sleepPolicyObserver: NSObjectProtocol?
 
     private static var isRunningUnitTests: Bool {
         ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
@@ -26,8 +33,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.isVisible = true
-        item.button?.title = ""
+        let initialImage = NSImage(
+            systemSymbolName: "moon",
+            accessibilityDescription: "Sleep"
+        )
+        initialImage?.isTemplate = true
+        item.button?.image = initialImage
         item.button?.imagePosition = .imageOnly
+        item.button?.setAccessibilityLabel("Sleep")
         statusItem = item
 
         let scheduleStore = self.scheduleStore
@@ -36,29 +49,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             sleepController: sleepPolicyController
         )
         self.scheduleCoordinator = scheduleCoordinator
-        settingsWindowController = SleepSettingsWindowController(
-            scheduleManager: scheduleCoordinator,
-            loginItemManager: LoginItemController(),
-            permissionManager: SystemSleepPermissionController()
+        let focusSessionController = FocusSessionController(
+            sleepController: sleepPolicyController,
+            targetStore: focusApplicationStore,
+            energySettings: focusEnergySettings
         )
+        self.focusSessionController = focusSessionController
         menuController = SleepMenuController(
             statusItem: item,
             sleepController: sleepPolicyController,
             populateSettingsMenu: { [weak self] menu in
                 self?.settingsWindowController?.populateMenu(menu)
             },
-            showSettings: { [weak self] in
-                self?.settingsWindowController?.reload()
-            },
+            // The menu population below reloads settings exactly once, after
+            // the context menu has closed. Doing it here as well caused a
+            // duplicate NSWorkspace scan before the settings menu appeared.
+            showSettings: {},
+            loginItemManager: loginItemController,
             onManualPolicyChange: { policy in
                 scheduleStore.saveManualPolicy(policy)
             }
         )
-        if scheduleStore.loadManualPolicy() == nil {
-            sleepPolicyController.currentPolicy { result in
-                if case .success(let policy) = result, scheduleStore.loadManualPolicy() == nil {
-                    scheduleStore.saveManualPolicy(policy)
-                }
+        settingsWindowController = SleepSettingsWindowController(
+            scheduleManager: scheduleCoordinator,
+            loginItemManager: loginItemController,
+            permissionManager: PowerAssertionPermissionController(),
+            focusApplicationStore: focusApplicationStore,
+            focusEnergySettings: focusEnergySettings,
+            onFocusApplicationChange: { [weak self] target in
+                self?.sleepPolicyController.setFocusApplication(target)
+                self?.focusSessionController?.selectedTargetDidChange(target)
+            }
+        )
+        settingsWindowController?.onFocusEnergySettingsChange = { [weak self] in
+            self?.focusSessionController?.energySettingsDidChange()
+        }
+        sleepPolicyController.setFocusApplication(focusApplicationStore.selectedTarget)
+        observeFocusSessionEvents()
+        sleepPolicyController.currentPolicy { [weak self] result in
+            guard let self, case .success(let policy) = result else { return }
+            focusSessionController.synchronize(with: policy)
+            if scheduleStore.loadManualPolicy() == nil {
+                scheduleStore.saveManualPolicy(policy)
             }
         }
         if !Self.isRunningUnitTests {
@@ -68,6 +100,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
+    }
+
+    private func observeFocusSessionEvents() {
+        sleepPolicyObserver = NotificationCenter.default.addObserver(
+            forName: .sleepPolicyDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let policy = notification.object as? SleepPolicy else { return }
+            Task { @MainActor [weak self] in
+                self?.focusSessionController?.synchronize(with: policy)
+            }
+        }
+
+        focusApplicationTerminationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didTerminateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            let bundleIdentifier = (notification.userInfo?[NSWorkspace.applicationUserInfoKey]
+                as? NSRunningApplication)?.bundleIdentifier
+            guard let bundleIdentifier else { return }
+            Task { @MainActor [weak self, bundleIdentifier] in
+                self?.focusSessionController?.applicationDidTerminate(
+                    bundleIdentifier: bundleIdentifier
+                )
+            }
+        }
+
+        focusApplicationLaunchObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didLaunchApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            let bundleIdentifier = (notification.userInfo?[NSWorkspace.applicationUserInfoKey]
+                as? NSRunningApplication)?.bundleIdentifier
+            guard let bundleIdentifier else { return }
+            Task { @MainActor [weak self, bundleIdentifier] in
+                self?.focusSessionController?.applicationDidLaunch(
+                    bundleIdentifier: bundleIdentifier
+                )
+            }
+        }
     }
 }
 

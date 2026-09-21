@@ -99,4 +99,23 @@ enum SleepSettingsStrings {
             defaultValue: "Quick presets (disable sleep):"
         )
     }
+
+    static var focusApplicationTitle: String {
+        String(localized: "sleep.settings.focusApplication.title", defaultValue: "Focus application")
+    }
+
+    static var focusApplicationDescription: String {
+        String(
+            localized: "sleep.settings.focusApplication.description",
+            defaultValue: "Choose a running app to end this focus session when it closes."
+        )
+    }
+
+    static var focusApplicationSelected: String {
+        String(localized: "sleep.settings.focusApplication.selected", defaultValue: "Focus ends when %@ closes.")
+    }
+
+    static var focusHideOtherApplications: String {
+        String(localized: "sleep.settings.focusApplication.hideOthers", defaultValue: "Hide other apps")
+    }
 }

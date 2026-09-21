@@ -134,35 +134,47 @@ enum HourTimelineGeometry {
 
     static func drawMicroLegend(bounds: NSRect, barBottom: CGFloat, barAreaHeight: CGFloat) {
         let legendX = bounds.minX + hPadding
-        let legendParagraph = NSMutableParagraphStyle()
-        legendParagraph.alignment = .right
-        let legendColor = NSColor(name: nil) { appearance in
-            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .white : .labelColor
+        let iconSize: CGFloat = 12.0
+        let iconX = legendX + (legendWidth - iconSize) / 2.0
+        let sunRect = NSRect(
+            x: iconX,
+            y: barBottom + barAreaHeight - iconSize - 1.0,
+            width: iconSize,
+            height: iconSize
+        )
+        let moonRect = NSRect(
+            x: iconX,
+            y: barBottom + 0.5,
+            width: iconSize,
+            height: iconSize
+        )
+        drawLegendIcon(named: "sun.max.fill", in: sunRect)
+        drawLegendIcon(named: "moon.stars.fill", in: moonRect)
+    }
+
+    private static func drawLegendIcon(named symbolName: String, in rect: NSRect) {
+        let configuration = NSImage.SymbolConfiguration(pointSize: rect.height, weight: .medium)
+        guard let source = NSImage(
+            systemSymbolName: symbolName,
+            accessibilityDescription: nil
+        )?.withSymbolConfiguration(configuration) else {
+            return
         }
 
-        let onAttrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 7.5, weight: .bold),
-            .foregroundColor: legendColor,
-            .paragraphStyle: legendParagraph
-        ]
-        let offAttrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 7.5, weight: .bold),
-            .foregroundColor: legendColor,
-            .paragraphStyle: legendParagraph
-        ]
-
-        let onStr = "ON" as NSString
-        let offStr = "OFF" as NSString
-        let onSize = onStr.size(withAttributes: onAttrs)
-        let offSize = offStr.size(withAttributes: offAttrs)
-
-        let onY = barBottom + barAreaHeight - onSize.height - 1.0
-        let onRect = NSRect(x: legendX, y: onY, width: legendWidth, height: onSize.height)
-        onStr.draw(in: onRect, withAttributes: onAttrs)
-
-        let offY = barBottom + 0.5
-        let offRect = NSRect(x: legendX, y: offY, width: legendWidth, height: offSize.height)
-        offStr.draw(in: offRect, withAttributes: offAttrs)
+        let tinted = NSImage(size: source.size, flipped: false) { destinationRect in
+            source.draw(in: destinationRect)
+            NSColor.white.set()
+            destinationRect.fill(using: .sourceAtop)
+            return true
+        }
+        tinted.draw(
+            in: rect,
+            from: NSRect(origin: .zero, size: tinted.size),
+            operation: .sourceOver,
+            fraction: 1.0,
+            respectFlipped: true,
+            hints: nil
+        )
     }
 
     static func drawMilestones(bounds: NSRect, slotWidth: CGFloat, isRTL: Bool, activeBadgeRect: NSRect?) {

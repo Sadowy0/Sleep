@@ -32,6 +32,7 @@ final class SleepStatusIconAnimationDriver {
     private var displayLinkStartTimestamp: CFTimeInterval?
     private var displayLinkStartUptime: TimeInterval?
     private var lastDisplayLinkTickUptime: TimeInterval?
+    private var initialRawProgress = 0.0
     private var usesFallback = false
     private lazy var displayLinkTarget = SleepStatusIconDisplayLinkTarget(
         driver: self
@@ -49,6 +50,7 @@ final class SleepStatusIconAnimationDriver {
 
     func start(
         on button: NSStatusBarButton,
+        initialProgress: Double = 0,
         progress: @escaping ProgressHandler,
         completion: @escaping CompletionHandler
     ) {
@@ -62,9 +64,10 @@ final class SleepStatusIconAnimationDriver {
         displayLinkStartTimestamp = nil
         displayLinkStartUptime = nil
         lastDisplayLinkTickUptime = nil
+        initialRawProgress = Self.inverseTimingProgress(initialProgress)
         usesFallback = false
 
-        progress(0)
+        progress(Self.timingProgress(initialRawProgress))
         let displayLink = button.displayLink(
             target: displayLinkTarget,
             selector: #selector(SleepStatusIconDisplayLinkTarget.displayLinkDidFire(_:))
@@ -147,9 +150,9 @@ final class SleepStatusIconAnimationDriver {
             return
         }
 
-        let progress = min(max(elapsed / duration, 0), 1)
-        progressHandler(progress)
-        if progress == 1 {
+        let rawProgress = min(max(initialRawProgress + elapsed / duration, 0), 1)
+        progressHandler(Self.timingProgress(rawProgress))
+        if rawProgress == 1 {
             finish(generation: generation)
         }
     }
@@ -175,6 +178,29 @@ final class SleepStatusIconAnimationDriver {
         displayLinkStartTimestamp = nil
         displayLinkStartUptime = nil
         lastDisplayLinkTickUptime = nil
+        initialRawProgress = 0
         usesFallback = false
+    }
+
+    /// Holds longer at both ends and is fastest at the midpoint.
+    static func timingProgress(_ rawProgress: Double) -> Double {
+        let progress = min(max(rawProgress, 0), 1)
+        return progress * progress * progress
+            * (progress * (progress * 6 - 15) + 10)
+    }
+
+    private static func inverseTimingProgress(_ visualProgress: Double) -> Double {
+        let target = min(max(visualProgress, 0), 1)
+        var lower = 0.0
+        var upper = 1.0
+        for _ in 0..<32 {
+            let midpoint = (lower + upper) / 2
+            if timingProgress(midpoint) < target {
+                lower = midpoint
+            } else {
+                upper = midpoint
+            }
+        }
+        return (lower + upper) / 2
     }
 }

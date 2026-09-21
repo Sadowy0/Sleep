@@ -5,6 +5,22 @@ import XCTest
 
 @MainActor
 final class SleepStatusIconPresenterTests: XCTestCase {
+    func testAnimationTimingIsSlowAtTheEndsAndFastestInTheMiddle() {
+        let startStep = SleepStatusIconAnimationDriver.timingProgress(0.1)
+            - SleepStatusIconAnimationDriver.timingProgress(0)
+        let middleStep = SleepStatusIconAnimationDriver.timingProgress(0.6)
+            - SleepStatusIconAnimationDriver.timingProgress(0.5)
+        let endStep = SleepStatusIconAnimationDriver.timingProgress(1)
+            - SleepStatusIconAnimationDriver.timingProgress(0.9)
+
+        XCTAssertEqual(SleepStatusIconAnimationDriver.timingProgress(0), 0)
+        XCTAssertEqual(SleepStatusIconAnimationDriver.timingProgress(1), 1)
+        XCTAssertGreaterThan(middleStep, startStep)
+        XCTAssertGreaterThan(middleStep, endStep)
+        XCTAssertEqual(startStep, endStep, accuracy: 0.000_001)
+        XCTAssertLessThan(startStep, 0.01)
+    }
+
     func testPresenterReusesImageWhenThePolicyDidNotChange() {
         let statusItem = makeStatusItem()
         defer { NSStatusBar.system.removeStatusItem(statusItem) }
@@ -180,6 +196,44 @@ final class SleepStatusIconPresenterTests: XCTestCase {
 
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertTrue(finalImage === statusItem.button?.image)
+    }
+
+    func testPresenterReversesAnInFlightTransitionWithoutChangingTheVisibleFrame() async throws {
+        let statusItem = makeStatusItem()
+        defer { NSStatusBar.system.removeStatusItem(statusItem) }
+
+        let presenter = SleepStatusIconPresenter(
+            button: statusItem.button,
+            reduceMotionProvider: { false },
+            animationDuration: 0.24
+        )
+        presenter.display(
+            policy: .allowSystemSleep,
+            statusDescription: "System sleep is on",
+            animate: false
+        )
+        presenter.display(
+            policy: .preventSystemSleep,
+            statusDescription: "System sleep is off",
+            animate: true
+        )
+
+        try await Task.sleep(for: .milliseconds(80))
+        let interruptedFrame = statusItem.button?.image?.tiffRepresentation
+        XCTAssertNotNil(interruptedFrame)
+
+        presenter.display(
+            policy: .allowSystemSleep,
+            statusDescription: "System sleep is on",
+            animate: true
+        )
+        XCTAssertEqual(statusItem.button?.image?.tiffRepresentation, interruptedFrame)
+
+        try await Task.sleep(for: .milliseconds(220))
+        XCTAssertEqual(
+            statusItem.button?.image?.tiffRepresentation,
+            SleepModeIconFactory.image(for: .allowSystemSleep)?.tiffRepresentation
+        )
     }
 
     func testPresenterRefreshUpdatesImage() {

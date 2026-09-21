@@ -14,6 +14,7 @@ protocol SleepStatusPresenting: AnyObject {
 
 @MainActor
 final class SleepStatusIconPresenter: SleepStatusPresenting {
+    private static let frameIndexPrecisionEpsilon = 0.000_001
     private weak var button: NSStatusBarButton?
     private let reduceMotionProvider: @MainActor () -> Bool
     private let animationDriver: SleepStatusIconAnimationDriver
@@ -21,13 +22,14 @@ final class SleepStatusIconPresenter: SleepStatusPresenting {
     private var activationFrameCache: [NSImage]?
     private var deactivationFrameCache: [NSImage]?
     private var displayedPolicy: SleepPolicy?
+    private var activeTransition: (from: SleepPolicy, to: SleepPolicy, frameIndex: Int)?
 
     init(
         button: NSStatusBarButton?,
         reduceMotionProvider: @escaping @MainActor () -> Bool = {
             NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         },
-        animationDuration: TimeInterval = 0.48
+        animationDuration: TimeInterval = SleepModeIconTimeline.animationDuration
     ) {
         self.button = button
         self.reduceMotionProvider = reduceMotionProvider
@@ -36,6 +38,7 @@ final class SleepStatusIconPresenter: SleepStatusPresenting {
         )
         button?.imageScaling = .scaleProportionallyDown
         button?.imagePosition = .imageOnly
+        button?.title = ""
         button?.setAccessibilityLabel("Sleep")
     }
 
@@ -60,7 +63,7 @@ final class SleepStatusIconPresenter: SleepStatusPresenting {
 
         guard let finalImage = image(for: policy) else {
             button.image = nil
-            button.imagePosition = .noImage
+            button.imagePosition = .imageOnly
             return
         }
 
@@ -78,23 +81,27 @@ final class SleepStatusIconPresenter: SleepStatusPresenting {
             return
         }
 
-        let lastFrameIndex = frames.count - 1
-        animationDriver.start(
+        if let activeTransition,
+           policy == activeTransition.from,
+           let reverseFrames = transitionFrames(from: activeTransition.to, to: activeTransition.from),
+           !reverseFrames.isEmpty {
+            let reverseStartIndex = (reverseFrames.count - 1) - activeTransition.frameIndex
+            startTransition(
+                on: button,
+                frames: reverseFrames,
+                from: activeTransition.to,
+                to: activeTransition.from,
+                initialFrameIndex: max(0, reverseStartIndex)
+            )
+            return
+        }
+
+        startTransition(
             on: button,
-            progress: { [weak button] progress in
-                let index = min(
-                    Int((progress * Double(lastFrameIndex)).rounded(.down)),
-                    lastFrameIndex
-                )
-                button?.image = frames[index]
-                button?.needsDisplay = true
-                button?.displayIfNeeded()
-            },
-            completion: { [weak button] in
-                button?.image = finalImage
-                button?.needsDisplay = true
-                button?.displayIfNeeded()
-            }
+            frames: frames,
+            from: previousPolicy,
+            to: policy,
+            initialFrameIndex: 0
         )
     }
 
@@ -103,6 +110,7 @@ final class SleepStatusIconPresenter: SleepStatusPresenting {
         guard let button else { return }
 
         animationDriver.stop()
+        activeTransition = nil
         displayedPolicy = nil
         button.image = SleepModeIconFactory.pendingImage()
         button.imagePosition = .imageOnly
@@ -113,23 +121,27 @@ final class SleepStatusIconPresenter: SleepStatusPresenting {
 
     func refresh(animate: Bool = true) {
         guard let button, let policy = displayedPolicy else { return }
+        button.title = ""
+        button.imagePosition = .imageOnly
         if animate, !reduceMotionProvider() {
             let otherPolicy = policy.toggled
             if let frames = transitionFrames(from: otherPolicy, to: policy), !frames.isEmpty {
                 let lastFrameIndex = frames.count - 1
+                let finalFrame = frames[lastFrameIndex]
+                imageCache[policy] = finalFrame
                 animationDriver.start(
                     on: button,
                     progress: { [weak button] progress in
                         let index = min(
-                            Int((progress * Double(lastFrameIndex)).rounded(.down)),
+                            Int((progress * Double(lastFrameIndex) + Self.frameIndexPrecisionEpsilon).rounded(.down)),
                             lastFrameIndex
                         )
                         button?.image = frames[index]
                         button?.needsDisplay = true
                         button?.displayIfNeeded()
                     },
-                    completion: { [weak button, weak self] in
-                        button?.image = self?.image(for: policy)
+                    completion: { [weak button] in
+                        button?.image = finalFrame
                         button?.needsDisplay = true
                         button?.displayIfNeeded()
                     }
@@ -152,6 +164,41 @@ final class SleepStatusIconPresenter: SleepStatusPresenting {
         }
         imageCache[policy] = image
         return image
+    }
+
+    private func startTransition(
+        on button: NSStatusBarButton,
+        frames: [NSImage],
+        from: SleepPolicy,
+        to: SleepPolicy,
+        initialFrameIndex: Int
+    ) {
+        let lastFrameIndex = frames.count - 1
+        let startIndex = min(max(initialFrameIndex, 0), lastFrameIndex)
+        let finalFrame = frames[lastFrameIndex]
+        imageCache[to] = finalFrame
+        activeTransition = (from: from, to: to, frameIndex: startIndex)
+
+        animationDriver.start(
+            on: button,
+            initialProgress: Double(startIndex) / Double(lastFrameIndex),
+            progress: { [weak self, weak button] progress in
+                let index = min(
+                    Int((progress * Double(lastFrameIndex) + Self.frameIndexPrecisionEpsilon).rounded(.down)),
+                    lastFrameIndex
+                )
+                self?.activeTransition?.frameIndex = index
+                button?.image = frames[index]
+                button?.needsDisplay = true
+                button?.displayIfNeeded()
+            },
+            completion: { [weak self, weak button] in
+                self?.activeTransition = nil
+                button?.image = finalFrame
+                button?.needsDisplay = true
+                button?.displayIfNeeded()
+            }
+        )
     }
 
     private func activationFrames() -> [NSImage]? {
