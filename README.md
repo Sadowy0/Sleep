@@ -2,9 +2,11 @@
 
 Sleep is a native, minimalist macOS menu-bar app for toggling the persistent system sleep setting (`pmset disablesleep`).
 
+- **Click the moon** to open the main menu. Right-click or Control-click for login and quit options. Drag down for settings.
+- **Scroll vertically over the moon** in either direction to toggle sleep once per gesture. Trackpad momentum is ignored. Wheel events less than 250 ms apart count as one gesture.
 - **Turn off sleep** sets `/usr/bin/pmset -a disablesleep 1` (keeps your Mac awake).
 - **Turn on sleep** sets `/usr/bin/pmset -a disablesleep 0` (allows normal system sleep).
-- On the first requested change, macOS asks for an administrator password once. Sleep safely installs an atomic sudoers rule limited strictly to those two exact `pmset` commands (`/private/etc/sudoers.d/sleepmode-pmset`), verified with `visudo`. Subsequent launches, builds, and schedule triggers execute silently without password prompts.
+- On the first requested change, macOS asks for an administrator password once. Sleep safely installs an atomic sudoers rule limited to the two sleep commands and `/usr/bin/pmset -b lowpowermode 0` or `1` for Doppler Focus (`/private/etc/sudoers.d/sleepmode-pmset`), verified with `visudo`. Subsequent launches, builds, and schedule triggers execute silently without password prompts.
 - **Sleep Settings…** opens a native inline menu with:
   - **Daily Schedule**: An interactive 24-hour bar timeline. Click or drag to set hours when sleep should be allowed (blue, **ON**) vs prevented (dimmed, **OFF** / Mac awake). Features instant canvas-drawn in-app hover badges (`XX:00`), an **ON / OFF** micro-legend, a real-time current hour indicator dot, and full keyboard navigation (`Arrow keys`, `Shift + Arrows` range selection, `Space / Return`). Collapses seamlessly when disabled.
   - **Quick Duration Presets (`1h`, `2h`, `3h`, `6h`, `8h`)**: Instantly disables sleep for the upcoming N hours starting from now, automatically wrapping around midnight.
@@ -47,7 +49,7 @@ Sleep is a native, minimalist macOS menu-bar app for toggling the persistent sys
   - `SleepLoginItemSettingsSection.swift` & `SleepPermissionSettingsSection.swift`: Permission and login item sections.
 - **Sleep/Features/SleepMode/Menu**:
   - `SleepMenuController.swift`: Menu lifecycle, state machine, and policy actions.
-  - `SleepMenuClickMonitor.swift`: Decoupled left/right click event interception and routing.
+  - `SleepStatusItemGestureRecognizer.swift`: Decoupled left/right click event interception and routing.
   - `SleepMenuSystemEventObserver.swift`: Decoupled system sleep, wake, screen, and session lifecycle observers.
   - `SleepModeStrings.swift`: Localized menu and status string accessors.
 - **Sleep/Features/SleepMode/StatusIcon**: Frame-accurate status icon animations (`CADisplayLink` driver, timeline interpolator, SF Symbol glyph extractor, and icon caching).

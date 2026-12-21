@@ -78,20 +78,42 @@ final class RunningFocusApplicationProvider: FocusApplicationProviding {
     }
 
     func availableApplications() -> [FocusApplicationOption] {
-        let frontmostIdentifier = workspace.frontmostApplication?.bundleIdentifier
-        return workspace.runningApplications
+        let dopplerURL = URL(fileURLWithPath: "/Applications/Doppler/Doppler.app")
+        let instancesPath = DopplerFocusApplicationProvider.instancesURL.standardizedFileURL.path
+        let running = workspace.runningApplications
+        var options: [FocusApplicationOption] = []
+        if let instance = running.first(where: { app in
+            guard let path = app.bundleURL?.path, app.bundleIdentifier != nil else { return false }
+            return FocusApplicationTarget.isDopplerInstanceApplication(path, under: instancesPath)
+        }), let id = instance.bundleIdentifier, let path = instance.bundleURL?.path {
+            let target = FocusApplicationTarget(
+                bundleIdentifier: id, displayName: "Doppler", applicationPaths: [path],
+                dopplerInstanceApplicationsRootPath: instancesPath
+            )
+            options.append(FocusApplicationOption(target: target, icon: workspace.icon(forFile: dopplerURL.path)))
+        }
+
+        let frontmost = workspace.frontmostApplication
+        let remainingLimit = max(0, maximumApplicationCount - options.count)
+        let otherOptions: [FocusApplicationOption] = running
             .filter { application in
-                application.activationPolicy == .regular
-                    && application.bundleIdentifier != Bundle.main.bundleIdentifier
-                    && application.bundleIdentifier != nil
+                guard application.activationPolicy == .regular,
+                      let bundleIdentifier = application.bundleIdentifier,
+                      bundleIdentifier != Bundle.main.bundleIdentifier,
+                      bundleIdentifier != "ai.dopler.menubar" else {
+                    return false
+                }
+                return application.bundleURL?.path.hasPrefix(instancesPath + "/") != true
             }
             .sorted { first, second in
-                if first.bundleIdentifier == frontmostIdentifier { return true }
-                if second.bundleIdentifier == frontmostIdentifier { return false }
+                if first != second {
+                    if first == frontmost { return true }
+                    if second == frontmost { return false }
+                }
                 return first.localizedName ?? "" < second.localizedName ?? ""
             }
-            .prefix(maximumApplicationCount)
-            .compactMap { application in
+            .prefix(remainingLimit)
+            .compactMap { (application: NSRunningApplication) -> FocusApplicationOption? in
                 guard let bundleIdentifier = application.bundleIdentifier else { return nil }
                 return FocusApplicationOption(
                     target: FocusApplicationTarget(
@@ -103,6 +125,8 @@ final class RunningFocusApplicationProvider: FocusApplicationProviding {
                         ?? NSImage()
                 )
             }
+        options.append(contentsOf: otherOptions)
+        return options
     }
 }
 
@@ -213,7 +237,6 @@ final class FocusApplicationSettingsSection: NSStackView {
         targetsByButton.removeAll()
         applicationButtonList.removeAll()
 
-        let selectedIdentifier = store.selectedTarget?.bundleIdentifier
         for (index, option) in options.enumerated() {
             let button = FocusApplicationButton(
                 index: index,
@@ -225,7 +248,7 @@ final class FocusApplicationSettingsSection: NSStackView {
             button.imageScaling = .scaleProportionallyUpOrDown
             button.toolTip = option.target.displayName
             button.setAccessibilityLabel(option.target.displayName)
-            button.state = option.target.bundleIdentifier == selectedIdentifier ? .on : .off
+            button.state = option.target.representsSameFocusGroup(as: store.selectedTarget) ? .on : .off
             button.contentTintColor = button.state == .on ? .controlAccentColor : nil
             button.widthAnchor.constraint(equalToConstant: 32).isActive = true
             button.heightAnchor.constraint(equalToConstant: 32).isActive = true
@@ -240,9 +263,10 @@ final class FocusApplicationSettingsSection: NSStackView {
 
     @objc private func applicationSelected(_ sender: NSButton) {
         guard let target = targetsByButton[ObjectIdentifier(sender)] else { return }
-        store.selectedTarget = store.selectedTarget?.bundleIdentifier == target.bundleIdentifier ? nil : target
+        let selectedTarget = store.selectedTarget
+        store.selectedTarget = target.representsSameFocusGroup(as: selectedTarget) ? nil : target
         reload()
-        focusButton(matching: store.selectedTarget?.bundleIdentifier)
+        focusButton(matching: store.selectedTarget)
         onSelectionChange?(store.selectedTarget)
     }
 
@@ -251,10 +275,10 @@ final class FocusApplicationSettingsSection: NSStackView {
         window?.makeFirstResponder(firstButton)
     }
 
-    private func focusButton(matching bundleIdentifier: String?) {
-        let button = bundleIdentifier.flatMap { identifier in
-            applicationButtonList.first { button in
-                targetsByButton[ObjectIdentifier(button)]?.bundleIdentifier == identifier
+    private func focusButton(matching target: FocusApplicationTarget?) {
+        let button = target.flatMap { target in
+            applicationButtonList.first {
+                targetsByButton[ObjectIdentifier($0)]?.representsSameFocusGroup(as: target) == true
             }
         } ?? applicationButtonList.first
         guard let button else { return }

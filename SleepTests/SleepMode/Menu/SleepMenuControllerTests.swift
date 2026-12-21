@@ -39,19 +39,21 @@ final class SleepMenuControllerTests: XCTestCase {
         )
 
         let items = controller.mainMenuItems
-        XCTAssertEqual(items.count, 3)
+        XCTAssertEqual(items.count, 4)
         XCTAssertEqual(items[0].title, SleepModeStrings.turnOffSleep)
         XCTAssertEqual(items[0].state, .off)
         XCTAssertTrue(items[1].isSeparatorItem)
-        XCTAssertEqual(items[2].title, SleepModeStrings.settings)
-        XCTAssertEqual(items[2].state, .off)
+        XCTAssertEqual(items[2].title, SleepModeStrings.focusApplication)
+        XCTAssertEqual(items[2].submenu?.items.first?.title, SleepModeStrings.focusDopplerApplications)
+        XCTAssertEqual(items[3].title, SleepModeStrings.settings)
+        XCTAssertEqual(items[3].state, .off)
         XCTAssertFalse(items.contains { $0.title == "Quit" })
 
-        guard let target = items[2].target as? NSObject,
-              let action = items[2].action else {
+        guard let target = items[3].target as? NSObject,
+              let action = items[3].action else {
             return XCTFail("Expected settings item to have target and action")
         }
-        target.perform(action, with: items[2])
+        target.perform(action, with: items[3])
         XCTAssertEqual(settingsOpenRequests, 1)
         withExtendedLifetime(controller) {}
     }
@@ -96,29 +98,6 @@ final class SleepMenuControllerTests: XCTestCase {
 
         XCTAssertEqual(manager.setEnabledRequests, [true])
         XCTAssertEqual(controller.menuItem.state, .on)
-    }
-
-    func testDownwardDragRecognizesSettingsGesture() {
-        let recognizer = SleepStatusItemGestureRecognizer(minimumDownwardDistance: 8)
-
-        XCTAssertEqual(recognizer.handle(mouseEvent(.leftMouseDown, y: 16)), .ignored)
-        XCTAssertEqual(recognizer.handle(mouseEvent(.leftMouseUp, y: 7)), .showSettings)
-    }
-
-    func testTapRecognizesPrimaryActionInsteadOfSettingsGesture() {
-        let recognizer = SleepStatusItemGestureRecognizer(minimumDownwardDistance: 8)
-
-        XCTAssertEqual(recognizer.handle(mouseEvent(.leftMouseDown, y: 16)), .ignored)
-        XCTAssertEqual(recognizer.handle(mouseEvent(.leftMouseUp, y: 15)), .primaryAction)
-    }
-
-    func testDownwardTrackpadScrollOpensSettingsAfterThreshold() {
-        var recognizer = SleepStatusItemScrollRecognizer(activationDistance: 12)
-
-        XCTAssertFalse(recognizer.handle(verticalDelta: 5))
-        XCTAssertTrue(recognizer.handle(verticalDelta: 7))
-        XCTAssertFalse(recognizer.handle(verticalDelta: 7))
-        XCTAssertFalse(recognizer.handle(verticalDelta: -2))
     }
 
     func testSuccessfulToggleWritesPersistentPolicyAndUpdatesVerifiedUI() {
@@ -166,6 +145,18 @@ final class SleepMenuControllerTests: XCTestCase {
         XCTAssertEqual(presenter.lastDisplay?.policy, .preventSystemSleep)
         XCTAssertTrue(presenter.lastDisplay?.animate ?? false)
         withExtendedLifetime(controller) {}
+    }
+
+    func testUnknownPolicyMustBeReadBeforeToggle() {
+        let item = makeStatusItem()
+        defer { NSStatusBar.system.removeStatusItem(item) }
+        let spy = SleepPolicyControllerSpy(currentPolicy: .preventSystemSleep, currentError: MenuTestError.failed)
+        let controller = SleepMenuController(statusItem: item, sleepController: spy)
+        controller.performPrimaryAction()
+        XCTAssertTrue(spy.setRequests.isEmpty)
+        spy.currentError = nil
+        controller.performPrimaryAction()
+        XCTAssertEqual(spy.setRequests, [.allowSystemSleep])
     }
 
     func testFailedToggleDoesNotClaimTheRequestedSystemState() {
@@ -255,23 +246,40 @@ final class SleepMenuControllerTests: XCTestCase {
         XCTAssertTrue(sleepController.setRequests.isEmpty)
     }
 
+    func testStatusItemClickOpensMenuWithoutWriting() {
+        let statusItem = makeStatusItem()
+        defer { NSStatusBar.system.removeStatusItem(statusItem) }
+
+        let sleepController = SleepPolicyControllerSpy(currentPolicy: .allowSystemSleep)
+        let presenter = SleepStatusPresenterSpy()
+        let controller = SleepMenuController(
+            statusItem: statusItem,
+            sleepController: sleepController,
+            iconPresenter: presenter,
+            failureAlertPresenter: { _, _ in }
+        )
+
+        let menu = controller.mainMenuItems.first?.menu
+        var opened = false
+        let close: @MainActor () -> Void = {
+            opened = statusItem.button?.isHighlighted == true
+            menu?.cancelTracking()
+        }
+        let timer = Timer(timeInterval: 0.05, repeats: false) { _ in
+            MainActor.assumeIsolated { close() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        controller.statusItemActivated(nil)
+        XCTAssertTrue(opened)
+        XCTAssertTrue(sleepController.setRequests.isEmpty)
+        withExtendedLifetime(controller) {}
+    }
+
     private func makeStatusItem() -> NSStatusItem {
         NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     }
 
-    private func mouseEvent(_ type: NSEvent.EventType, y: CGFloat) -> NSEvent {
-        NSEvent.mouseEvent(
-            with: type,
-            location: NSPoint(x: 2, y: y),
-            modifierFlags: [],
-            timestamp: 0,
-            windowNumber: 0,
-            context: nil,
-            eventNumber: 0,
-            clickCount: 1,
-            pressure: 1
-        )!
-    }
+
 }
 
 @MainActor

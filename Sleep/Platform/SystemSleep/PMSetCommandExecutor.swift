@@ -39,9 +39,7 @@ final class PMSetCommandExecutor: PMSetCommandExecuting, @unchecked Sendable {
 
         let collector = BoundedOutputCollector(limit: Self.outputLimit)
         let outputHandle = outputPipe.fileHandleForReading
-        outputHandle.readabilityHandler = { handle in
-            collector.append(handle.availableData)
-        }
+        let drained = DispatchSemaphore(value: 0)
 
         let finished = DispatchSemaphore(value: 0)
         process.terminationHandler = { _ in
@@ -51,14 +49,20 @@ final class PMSetCommandExecutor: PMSetCommandExecuting, @unchecked Sendable {
         do {
             try process.run()
         } catch {
-            outputHandle.readabilityHandler = nil
             outputHandle.closeFile()
             throw SleepPolicyError.commandFailed
         }
 
-        defer {
-            outputHandle.readabilityHandler = nil
-            outputHandle.closeFile()
+        DispatchQueue.global(qos: .utility).async {
+            defer {
+                outputHandle.closeFile()
+                drained.signal()
+            }
+            while true {
+                let chunk = outputHandle.availableData
+                if chunk.isEmpty { break }
+                collector.append(chunk)
+            }
         }
 
         guard finished.wait(timeout: .now() + Self.commandTimeout) == .success else {
@@ -66,8 +70,8 @@ final class PMSetCommandExecutor: PMSetCommandExecuting, @unchecked Sendable {
             throw SleepPolicyError.commandFailed
         }
 
-        collector.append(outputHandle.readDataToEndOfFile())
-        guard !collector.hasExceededLimit else {
+        guard drained.wait(timeout: .now() + .seconds(1)) == .success,
+              !collector.hasExceededLimit else {
             throw SleepPolicyError.commandFailed
         }
 

@@ -153,7 +153,7 @@ final class SleepScheduleCoordinator: SleepScheduleManaging {
                     self.store.saveManualPolicy(currentPolicy)
                 }
 
-                guard self.schedule.isEnabled else {
+                guard self.schedule.isEnabled, !self.evaluationRequestedAgain else {
                     self.finishEvaluation()
                     return
                 }
@@ -193,7 +193,7 @@ final class SleepScheduleCoordinator: SleepScheduleManaging {
             guard let self else { return }
             switch result {
             case .success(let currentPolicy):
-                if currentPolicy == targetPolicy {
+                if self.evaluationRequestedAgain || self.schedule.isEnabled || currentPolicy == targetPolicy {
                     self.finishEvaluation()
                 } else {
                     self.sleepController.setPolicy(targetPolicy) { [weak self] result in

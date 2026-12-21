@@ -6,6 +6,7 @@ enum SleepPolicyError: LocalizedError, Equatable, Sendable {
     case policyStateIndeterminate
     case authorizationCancelled
     case authorizationFailed(Int32)
+    case powerSourceChanged
 
     var isAuthorizationCancelled: Bool {
         self == .authorizationCancelled
@@ -23,7 +24,8 @@ enum SleepPolicyError: LocalizedError, Equatable, Sendable {
             return "Administrator authorization was cancelled."
         case .authorizationFailed(let status):
             return "Administrator authorization failed with status \(status)."
+        case .powerSourceChanged:
+            return "Power source changed before Low Power Mode could be updated."
         }
     }
 }
-

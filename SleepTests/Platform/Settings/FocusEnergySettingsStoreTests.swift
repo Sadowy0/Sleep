@@ -2,11 +2,15 @@ import XCTest
 @testable import Sleep
 
 final class FocusEnergySettingsStoreTests: XCTestCase {
-    func testPersistsWhetherOtherApplicationsMayBeHidden() {
+    func testDefaultsToHidingAndPersistsTheWorkspaceEnergyPreference() {
         let suite = "FocusEnergySettingsStoreTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = UserDefaultsFocusEnergySettingsStore(defaults: defaults)
+
+        XCTAssertTrue(store.hidesOtherApplications)
+
+        store.hidesOtherApplications = false
 
         XCTAssertFalse(store.hidesOtherApplications)
 

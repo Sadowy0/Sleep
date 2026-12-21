@@ -2,6 +2,47 @@ import XCTest
 @testable import Sleep
 
 final class FocusApplicationTargetStoreTests: XCTestCase {
+    func testDopplerFocusIdentityDoesNotComeFromNameOrApplicationPaths() {
+        let genericApplicationGroup = FocusApplicationTarget(
+            bundleIdentifier: "com.example.editor",
+            displayName: "Doppler",
+            applicationPaths: ["/Applications/Editor.app"]
+        )
+        let dopplerManager = FocusApplicationTarget(
+            bundleIdentifier: FocusApplicationTarget.dopplerManagerBundleIdentifier,
+            displayName: "Manager"
+        )
+        let dopplerInstances = FocusApplicationTarget(
+            bundleIdentifier: "com.example.browser",
+            displayName: "Applications",
+            applicationPaths: ["/Applications/Doppler/Instances/one/Applications/Browser.app"],
+            dopplerInstanceApplicationsRootPath: "/Applications/Doppler/Instances"
+        )
+
+        XCTAssertFalse(genericApplicationGroup.isDopplerFocusTarget)
+        XCTAssertTrue(dopplerManager.isDopplerFocusTarget)
+        XCTAssertTrue(dopplerInstances.isDopplerFocusTarget)
+    }
+
+    func testFocusGroupIdentityKeepsDopplerGroupSeparateFromItsMemberApps() {
+        let doppler = FocusApplicationTarget(
+            bundleIdentifier: "com.example.browser",
+            displayName: "Doppler",
+            bundleIdentifiers: ["com.example.browser"],
+            applicationPaths: ["/Applications/Doppler/Instances/one/Applications/slot/Browser.app"],
+            dopplerInstanceApplicationsRootPath: "/Applications/Doppler/Instances"
+        )
+        let member = FocusApplicationTarget(
+            bundleIdentifier: "com.example.browser",
+            displayName: "Browser"
+        )
+
+        XCTAssertTrue(doppler.representsSameFocusGroup(as: doppler))
+        XCTAssertFalse(member.representsSameFocusGroup(as: doppler))
+        XCTAssertFalse(doppler.representsSameFocusGroup(as: member))
+        XCTAssertFalse(doppler.representsSameFocusGroup(as: nil))
+    }
+
     func testStoresAndClearsOnlyTheChosenApplicationIdentity() {
         let suite = "FocusApplicationTargetStoreTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!

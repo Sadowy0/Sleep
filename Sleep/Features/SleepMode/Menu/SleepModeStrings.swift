@@ -17,6 +17,49 @@ enum SleepModeStrings {
         String(localized: "sleep.menu.settings", defaultValue: "Sleep Settings…")
     }
 
+    static var focusApplication: String {
+        String(localized: "sleep.focus.menu.title", defaultValue: "Focus Application")
+    }
+
+    static var focusDopplerApplications: String {
+        String(localized: "sleep.focus.menu.doppler", defaultValue: "All Doppler applications")
+    }
+
+    static var chooseFocusApplication: String {
+        String(localized: "sleep.focus.menu.choose", defaultValue: "Choose running application…")
+    }
+
+    static var stopFocus: String {
+        String(localized: "sleep.focus.menu.stop", defaultValue: "Stop focus")
+    }
+
+    static var focusErrorTitle: String {
+        String(localized: "sleep.focus.error.title", defaultValue: "Cannot start application focus")
+    }
+
+    static var lowPowerModeErrorTitle: String {
+        String(localized: "sleep.focus.error.lowPowerTitle", defaultValue: "Cannot enable Low Power Mode")
+    }
+
+    static var lowPowerModeErrorMessage: String {
+        String(
+            localized: "sleep.focus.error.lowPowerMessage",
+            defaultValue: "Sleep could not change the battery Low Power Mode setting. Check administrator authorization and try again."
+        )
+    }
+
+    static var focusDopplerUnavailable: String {
+        String(localized: "sleep.focus.error.unavailable", defaultValue: "Doppler is not installed in /Applications.")
+    }
+
+    static var focusDopplerNoApplications: String {
+        String(localized: "sleep.focus.error.noApplications", defaultValue: "No Doppler applications are assigned to instances.")
+    }
+
+    static var focusDopplerNotRunning: String {
+        String(localized: "sleep.focus.error.notRunning", defaultValue: "No Doppler instance application is currently running.")
+    }
+
     static var quit: String {
         String(localized: "sleep.menu.quit", defaultValue: "Quit Sleep")
     }

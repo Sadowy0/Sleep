@@ -43,25 +43,36 @@ final class SleepStatusItemGestureRecognizer {
 
 struct SleepStatusItemScrollRecognizer {
     private let activationDistance: CGFloat
-    private var downwardDistance: CGFloat = 0
+    private var distance: CGFloat = 0
+    private var fired = false
+    private var lastTime: TimeInterval?
 
     init(activationDistance: CGFloat = 12) {
         self.activationDistance = activationDistance
     }
 
-    mutating func handle(verticalDelta: CGFloat) -> Bool {
-        guard verticalDelta > 0 else {
+    mutating func handle(verticalDelta: CGFloat, time: TimeInterval, phase: NSEvent.Phase,
+                         precise: Bool, momentum: Bool = false) -> Bool {
+        guard !momentum else { return false }
+        if phase.contains(.began) || (phase.isEmpty && time - (lastTime ?? time) >= 0.25) {
+            reset()
+        }
+        lastTime = time
+        if phase.contains(.ended) || phase.contains(.cancelled) {
             reset()
             return false
         }
-        downwardDistance += verticalDelta
-        guard downwardDistance >= activationDistance else { return false }
-        reset()
+        guard !fired, verticalDelta != 0 else { return false }
+        distance += verticalDelta
+        guard !precise || abs(distance) >= activationDistance else { return false }
+        fired = true
         return true
     }
 
     mutating func reset() {
-        downwardDistance = 0
+        distance = 0
+        fired = false
+        lastTime = nil
     }
 }
 
@@ -73,28 +84,32 @@ final class SleepStatusItemGestureMonitor {
     private weak var button: NSStatusBarButton?
     private let recognizer: SleepStatusItemGestureRecognizer
     private let showSettings: @MainActor () -> Void
+    private let showContextMenu: (@MainActor () -> Void)?
     private var localMonitor: Any?
     private var globalScrollMonitor: Any?
     private var isTrackingPress = false
     private var hasPendingSettingsGesture = false
-    private var isSettingsPresentationPending = false
+    private let togglePolicy: @MainActor () -> Void
     private var scrollRecognizer = SleepStatusItemScrollRecognizer()
 
     init(
         button: NSStatusBarButton,
         minimumDownwardDistance: CGFloat = 8,
-        showSettings: @escaping @MainActor () -> Void
+        togglePolicy: @escaping @MainActor () -> Void,
+        showSettings: @escaping @MainActor () -> Void,
+        showContextMenu: (@MainActor () -> Void)? = nil
     ) {
         self.button = button
         recognizer = SleepStatusItemGestureRecognizer(
             minimumDownwardDistance: minimumDownwardDistance
         )
+        self.togglePolicy = togglePolicy
         self.showSettings = showSettings
+        self.showContextMenu = showContextMenu
         localMonitor = NSEvent.addLocalMonitorForEvents(
-            matching: [.leftMouseDown, .leftMouseUp, .scrollWheel]
+            matching: [.leftMouseDown, .leftMouseUp, .rightMouseDown, .scrollWheel]
         ) { [weak self] event in
-            self?.handle(event)
-            return event
+            self?.handle(event) ?? event
         }
         globalScrollMonitor = NSEvent.addGlobalMonitorForEvents(
             matching: [.scrollWheel]
@@ -117,30 +132,37 @@ final class SleepStatusItemGestureMonitor {
         return hasPendingSettingsGesture
     }
 
-    private func handle(_ event: NSEvent) {
+    private func handle(_ event: NSEvent) -> NSEvent? {
         switch event.type {
+        case .rightMouseDown:
+            guard containsScreenPoint(NSEvent.mouseLocation) else { return event }
+            showContextMenu?()
+            return nil
         case .leftMouseDown:
             guard !event.modifierFlags.contains(.control),
                   containsScreenPoint(NSEvent.mouseLocation) else {
-                return
+                return event
             }
             isTrackingPress = true
             _ = recognizer.handle(.leftMouseDown, y: NSEvent.mouseLocation.y)
+            return event
         case .leftMouseUp:
-            guard isTrackingPress else { return }
+            guard isTrackingPress else { return event }
             isTrackingPress = false
             guard recognizer.handle(.leftMouseUp, y: NSEvent.mouseLocation.y) == .showSettings else {
-                return
+                return event
             }
             hasPendingSettingsGesture = true
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.consumeSettingsGesture() else { return }
                 self.showSettings()
             }
+            return event
         case .scrollWheel:
             handleScroll(event)
+            return event
         default:
-            break
+            return event
         }
     }
 
@@ -149,21 +171,13 @@ final class SleepStatusItemGestureMonitor {
             scrollRecognizer.reset()
             return
         }
-        guard abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX),
-              scrollRecognizer.handle(verticalDelta: event.scrollingDeltaY) else {
-            return
-        }
-        requestSettingsPresentation()
-    }
-
-    private func requestSettingsPresentation() {
-        guard !isSettingsPresentationPending else { return }
-        isSettingsPresentationPending = true
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.isSettingsPresentationPending = false
-            self.showSettings()
-        }
+        let vertical = abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX)
+        guard scrollRecognizer.handle(
+            verticalDelta: vertical ? event.scrollingDeltaY : 0,
+            time: event.timestamp, phase: event.phase,
+            precise: event.hasPreciseScrollingDeltas, momentum: !event.momentumPhase.isEmpty
+        ) else { return }
+        togglePolicy()
     }
 
     private func containsScreenPoint(_ point: NSPoint) -> Bool {

@@ -37,7 +37,8 @@ final class IOKitSleepAssertionManager: SleepAssertionManaging {
     }
 }
 
-/// Owns one temporary, process-scoped assertion. It never alters global power settings.
+/// Keeps the Mac from idle system sleep during focus, while allowing display sleep.
+/// The assertion belongs to Sleep and never alters persistent power settings.
 @MainActor
 final class SleepAssertionController: SleepPolicyControlling {
     private let assertions: any SleepAssertionManaging
@@ -70,7 +71,6 @@ final class SleepAssertionController: SleepPolicyControlling {
                     self.identifier = nil
                 }
             }
-            NotificationCenter.default.post(name: .sleepPolicyDidChange, object: policy)
             completion(.success(policy))
         } catch {
             completion(.failure(error))

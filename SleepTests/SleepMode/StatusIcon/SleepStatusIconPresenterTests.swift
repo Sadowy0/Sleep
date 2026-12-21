@@ -252,6 +252,7 @@ final class SleepStatusIconPresenterTests: XCTestCase {
         let initialImage = statusItem.button?.image
         XCTAssertNotNil(initialImage)
 
+        statusItem.button?.image = nil
         presenter.refresh(animate: false)
         XCTAssertNotNil(statusItem.button?.image)
     }

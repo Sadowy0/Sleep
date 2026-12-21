@@ -4,6 +4,46 @@ import XCTest
 
 @MainActor
 final class SleepMenuControllerEventsTests: XCTestCase {
+    func testDownwardDragRecognizesSettingsGesture() {
+        let recognizer = SleepStatusItemGestureRecognizer(minimumDownwardDistance: 8)
+
+        XCTAssertEqual(recognizer.handle(mouseEvent(.leftMouseDown, y: 16)), .ignored)
+        XCTAssertEqual(recognizer.handle(mouseEvent(.leftMouseUp, y: 7)), .showSettings)
+    }
+
+    func testTapRecognizesPrimaryActionInsteadOfSettingsGesture() {
+        let recognizer = SleepStatusItemGestureRecognizer(minimumDownwardDistance: 8)
+
+        XCTAssertEqual(recognizer.handle(mouseEvent(.leftMouseDown, y: 16)), .ignored)
+        XCTAssertEqual(recognizer.handle(mouseEvent(.leftMouseUp, y: 15)), .primaryAction)
+    }
+
+    func testOneTogglePerGestureInEitherDirection() {
+        var scroll = SleepStatusItemScrollRecognizer()
+        XCTAssertFalse(scroll.handle(verticalDelta: 5, time: 0, phase: .began, precise: true))
+        XCTAssertTrue(scroll.handle(verticalDelta: 7, time: 0.1, phase: .changed, precise: true))
+        XCTAssertFalse(scroll.handle(verticalDelta: 44, time: 0.6, phase: .changed, precise: true))
+        XCTAssertFalse(scroll.handle(verticalDelta: 44, time: 0.7, phase: [], precise: true, momentum: true))
+        XCTAssertTrue(scroll.handle(verticalDelta: -13, time: 1, phase: .began, precise: true))
+        XCTAssertTrue(scroll.handle(verticalDelta: 1, time: 2, phase: [], precise: false))
+        XCTAssertFalse(scroll.handle(verticalDelta: -1, time: 2.1, phase: [], precise: false))
+        XCTAssertTrue(scroll.handle(verticalDelta: -1, time: 2.4, phase: [], precise: false))
+    }
+
+    private func mouseEvent(_ type: NSEvent.EventType, y: CGFloat) -> NSEvent {
+        NSEvent.mouseEvent(
+            with: type,
+            location: NSPoint(x: 2, y: y),
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 1,
+            pressure: 1
+        )!
+    }
+
     func testShortcutsAndIntentsDefinitions() {
         XCTAssertEqual(ToggleSleepModeIntent.title.key, "shortcuts.toggle.title")
         XCTAssertEqual(SetSleepModeIntent.title.key, "shortcuts.set.title")

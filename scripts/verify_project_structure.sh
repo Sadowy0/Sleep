@@ -53,7 +53,10 @@ for required_file in \
     Sleep/Domain/SleepPolicyControlling.swift \
     Sleep/Domain/SleepPolicyError.swift \
     Sleep/Domain/SleepSchedule.swift \
+    Sleep/Features/Focus/DopplerFocusApplicationProvider.swift \
+    Sleep/Features/Focus/FocusApplicationMenu.swift \
     Sleep/Features/Focus/FocusApplicationWorkspace.swift \
+    Sleep/Features/Focus/FocusLowPowerModeCoordinator.swift \
     Sleep/Features/Focus/FocusPowerMonitor.swift \
     Sleep/Features/Focus/FocusSessionController.swift \
     Sleep/Features/Settings/HourAccessibilityElement.swift \
@@ -97,6 +100,7 @@ for required_file in \
     Sleep/Platform/SystemSleep/SystemSleepPolicyStore.swift \
     Sleep/Platform/SystemSleep/SystemSleepPolicyController.swift \
     SleepTests/Domain/SleepScheduleTests.swift \
+    SleepTests/Features/Focus/FocusLowPowerModeCoordinatorTests.swift \
     SleepTests/Features/Focus/FocusSessionControllerTests.swift \
     SleepTests/Features/Settings/SleepScheduleCoordinatorPresetTests.swift \
     SleepTests/Features/Settings/SleepScheduleCoordinatorTests.swift \
@@ -175,7 +179,10 @@ Sleep/Domain/SleepPolicy.swift
 Sleep/Domain/SleepPolicyControlling.swift
 Sleep/Domain/SleepPolicyError.swift
 Sleep/Domain/SleepSchedule.swift
+Sleep/Features/Focus/DopplerFocusApplicationProvider.swift
+Sleep/Features/Focus/FocusApplicationMenu.swift
 Sleep/Features/Focus/FocusApplicationWorkspace.swift
+Sleep/Features/Focus/FocusLowPowerModeCoordinator.swift
 Sleep/Features/Focus/FocusPowerMonitor.swift
 Sleep/Features/Focus/FocusSessionController.swift
 Sleep/Features/Settings/FocusApplicationSettingsSection.swift
@@ -224,6 +231,7 @@ actual_application_sources=$(
     fail "unexpected application source layout"
 
 expected_test_sources='SleepTests/Domain/SleepScheduleTests.swift
+SleepTests/Features/Focus/FocusLowPowerModeCoordinatorTests.swift
 SleepTests/Features/Focus/FocusSessionControllerTests.swift
 SleepTests/Features/Settings/SleepScheduleCoordinatorPresetTests.swift
 SleepTests/Features/Settings/SleepScheduleCoordinatorTests.swift
@@ -304,9 +312,9 @@ sudoers_path_calls=$(rg -l -F '/private/etc/sudoers.d/sleepmode-pmset' Sleep || 
 [ "$sudoers_path_calls" = 'Sleep/Platform/SystemSleep/PrivilegedPMSetAuthorization.c' ] ||
     fail "the persistent authorization rule is permitted only in the fixed C wrapper"
 
-rg -q -F 'ALL=(root) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1' \
+rg -q -F 'ALL=(root) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1, /usr/bin/pmset -b lowpowermode 0, /usr/bin/pmset -b lowpowermode 1' \
     "$project_root/Sleep/Platform/SystemSleep/PrivilegedPMSetAuthorization.c" ||
-    fail "the persistent authorization rule must allow exactly the two Sleep policy commands"
+    fail "the authorization rule must allow only fixed sleep-policy and battery Low Power Mode commands"
 
 /usr/bin/python3 - "$project_root" <<'PY' ||
 import json

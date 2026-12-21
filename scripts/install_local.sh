@@ -6,6 +6,11 @@ project_root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
 derived_data=${SLEEP_DERIVED_DATA_PATH:-}
 owns_derived_data=false
 installed_application=/Applications/Sleep.app
+trash_helper=$(command -v agent-trash || true)
+[ -n "$trash_helper" ] && [ -x "$trash_helper" ] || {
+    printf '%s\n' 'error: Sleep install: System Trash helper is required' >&2
+    exit 1
+}
 staging_directory=$(mktemp -d /tmp/Sleep-install-staging.XXXXXX)
 
 if [ -z "$derived_data" ]; then
@@ -24,9 +29,9 @@ case "$staging_directory" in
 esac
 
 cleanup() {
-    [ ! -e "$staging_directory" ] || /bin/rm -rf "$staging_directory"
+    [ ! -e "$staging_directory" ] || "$trash_helper" "$staging_directory"
     if [ "$owns_derived_data" = true ]; then
-        [ ! -e "$derived_data" ] || /bin/rm -rf "$derived_data"
+        [ ! -e "$derived_data" ] || "$trash_helper" "$derived_data"
     fi
 }
 

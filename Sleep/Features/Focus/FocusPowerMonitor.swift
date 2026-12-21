@@ -10,7 +10,7 @@ enum FocusPowerSource: Equatable {
 struct FocusPowerStatus: Equatable {
     let source: FocusPowerSource
     let batteryPercentage: Int?
-    let isFinalBatteryWarning: Bool
+    let isLowBatteryWarning: Bool
 }
 
 protocol FocusPowerMonitoring: AnyObject {
@@ -33,17 +33,19 @@ final class SystemFocusPowerMonitor: FocusPowerMonitoring {
             return FocusPowerStatus(
                 source: .unknown,
                 batteryPercentage: nil,
-                isFinalBatteryWarning: false
+                isLowBatteryWarning: false
             )
         }
 
         let source = powerSource(from: snapshot)
         let percentage = batteryPercentage(from: snapshot)
-        let isFinalWarning = IOPSGetBatteryWarningLevel() == kIOPSLowBatteryWarningFinal
+        let warningLevel = IOPSGetBatteryWarningLevel()
+        let isLowBattery = warningLevel == kIOPSLowBatteryWarningFinal
+            || warningLevel == kIOPSLowBatteryWarningEarly
         return FocusPowerStatus(
             source: source,
             batteryPercentage: percentage,
-            isFinalBatteryWarning: isFinalWarning
+            isLowBatteryWarning: isLowBattery
         )
     }
 

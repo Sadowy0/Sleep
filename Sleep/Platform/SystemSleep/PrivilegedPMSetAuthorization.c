@@ -1,9 +1,12 @@
 #include "PrivilegedPMSetAuthorization.h"
 
+#include <IOKit/ps/IOPowerSources.h>
 #include <Security/AuthorizationTags.h>
 #include <errno.h>
 #include <pwd.h>
 #include <spawn.h>
+#include <signal.h>
+#include <time.h>
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -19,12 +22,24 @@ static const char InstallSudoersScript[] =
     "umask 077\n"
     "cleanup() { /bin/rm -f \"$temporary\"; }\n"
     "trap cleanup EXIT HUP INT TERM\n"
-    "/usr/bin/printf '%s ALL=(root) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1\\n' \"$account_name\" > \"$temporary\"\n"
+    "/usr/bin/printf '%s ALL=(root) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1, /usr/bin/pmset -b lowpowermode 0, /usr/bin/pmset -b lowpowermode 1\\n' \"$account_name\" > \"$temporary\"\n"
     "/usr/sbin/chown root:wheel \"$temporary\"\n"
     "/bin/chmod 0440 \"$temporary\"\n"
     "/usr/sbin/visudo -c -q -f \"$temporary\"\n"
     "/bin/mv -f \"$temporary\" \"$final\"\n"
     "trap - EXIT\n";
+
+static bool SleepIsOnBatteryPower(void) {
+    CFTypeRef snapshot = IOPSCopyPowerSourcesInfo();
+    if (snapshot == NULL) {
+        return false;
+    }
+
+    CFStringRef sourceType = IOPSGetProvidingPowerSourceType(snapshot);
+    const bool isOnBattery = sourceType != NULL && CFEqual(sourceType, kIOPMBatteryPowerKey);
+    CFRelease(snapshot);
+    return isOnBattery;
+}
 
 static char *const CleanEnvironment[] = {
     "PATH=/usr/bin:/bin:/usr/sbin:/sbin",
@@ -48,9 +63,18 @@ static OSStatus SleepRunFixedSudoCommand(char *const arguments[]) {
 
     int processStatus = 0;
     pid_t waitResult = 0;
-    do {
-        waitResult = waitpid(processIdentifier, &processStatus, 0);
-    } while (waitResult == -1 && errno == EINTR);
+    const uint64_t deadline = clock_gettime_nsec_np(CLOCK_MONOTONIC) + 5000000000ULL;
+    for (;;) {
+        waitResult = waitpid(processIdentifier, &processStatus, WNOHANG);
+        if (waitResult > 0) break;
+        if (waitResult < 0 && errno != EINTR) return errAuthorizationToolExecuteFailure;
+        if (clock_gettime_nsec_np(CLOCK_MONOTONIC) >= deadline) {
+            kill(processIdentifier, SIGKILL);
+            while (waitpid(processIdentifier, &processStatus, 0) < 0 && errno == EINTR) {}
+            return errAuthorizationToolExecuteFailure;
+        }
+        usleep(10000);
+    }
 
     if (waitResult != processIdentifier || !WIFEXITED(processStatus) || WEXITSTATUS(processStatus) != 0) {
         return errAuthorizationDenied;
@@ -70,6 +94,29 @@ static OSStatus SleepRunPasswordlessPMSet(bool disableSleep) {
         noPrompt,
         (char *)PMSetPath,
         allUsers,
+        setting,
+        value,
+        NULL,
+    };
+
+    return SleepRunFixedSudoCommand(arguments);
+}
+
+static OSStatus SleepRunPasswordlessBatteryLowPowerMode(bool enable) {
+    if (enable && !SleepIsOnBatteryPower()) {
+        return SleepLowPowerModeSkippedForNonBatteryPower;
+    }
+
+    char noPrompt[] = "-n";
+    char battery[] = "-b";
+    char setting[] = "lowpowermode";
+    char value[] = "0";
+    value[0] = enable ? '1' : '0';
+    char *arguments[] = {
+        (char *)SudoPath,
+        noPrompt,
+        (char *)PMSetPath,
+        battery,
         setting,
         value,
         NULL,
@@ -99,16 +146,39 @@ static OSStatus SleepCheckPasswordlessPMSetPermission(bool disableSleep) {
     return SleepRunFixedSudoCommand(arguments);
 }
 
+static OSStatus SleepCheckPasswordlessBatteryLowPowerModePermission(bool enable) {
+    char noPrompt[] = "-n";
+    char listPermissions[] = "-l";
+    char battery[] = "-b";
+    char setting[] = "lowpowermode";
+    char value[] = "0";
+    value[0] = enable ? '1' : '0';
+    char *arguments[] = {
+        (char *)SudoPath,
+        noPrompt,
+        listPermissions,
+        (char *)PMSetPath,
+        battery,
+        setting,
+        value,
+        NULL,
+    };
+
+    return SleepRunFixedSudoCommand(arguments);
+}
+
 bool SleepCanExecutePMSetWithoutPassword(void) {
     return
         SleepCheckPasswordlessPMSetPermission(false) == errAuthorizationSuccess &&
-        SleepCheckPasswordlessPMSetPermission(true) == errAuthorizationSuccess;
+        SleepCheckPasswordlessPMSetPermission(true) == errAuthorizationSuccess &&
+        SleepCheckPasswordlessBatteryLowPowerModePermission(false) == errAuthorizationSuccess &&
+        SleepCheckPasswordlessBatteryLowPowerModePermission(true) == errAuthorizationSuccess;
 }
 
 static OSStatus SleepAuthorizeTool(AuthorizationRef authorization, const char *toolPath) {
     const char prompt[] =
-        "Sleep needs administrator permission once to allow this account to change "
-        "the system sleep setting without future password prompts.";
+        "Sleep needs administrator permission once to manage system sleep and battery "
+        "Low Power Mode without future password prompts.";
     AuthorizationItem right = {
         .name = kAuthorizationRightExecute,
         .valueLength = strlen(toolPath),
@@ -223,7 +293,7 @@ OSStatus SleepRepairPMSetAuthorization(void) {
 
 OSStatus SleepExecutePMSetAsAdministrator(bool disableSleep) {
     OSStatus status = SleepRunPasswordlessPMSet(disableSleep);
-    if (status == errAuthorizationSuccess) {
+    if (status != errAuthorizationDenied) {
         return status;
     }
 
@@ -234,11 +304,46 @@ OSStatus SleepExecutePMSetAsAdministrator(bool disableSleep) {
 
     for (int attempt = 0; attempt < 40; attempt += 1) {
         status = SleepRunPasswordlessPMSet(disableSleep);
-        if (status == errAuthorizationSuccess) {
+        if (status != errAuthorizationDenied) {
             return status;
         }
         usleep(50 * 1000);
     }
 
     return status;
+}
+
+OSStatus SleepExecuteLowPowerModeAsAdministrator(bool enable) {
+    if (enable && !SleepIsOnBatteryPower()) {
+        return SleepLowPowerModeSkippedForNonBatteryPower;
+    }
+
+    OSStatus status = SleepCheckPasswordlessBatteryLowPowerModePermission(enable);
+    if (status == errAuthorizationToolExecuteFailure) return status;
+    if (status != errAuthorizationSuccess) {
+        status = SleepRepairPMSetAuthorization();
+        if (status != errAuthorizationSuccess) {
+            return status;
+        }
+
+        for (int attempt = 0; attempt < 40; attempt += 1) {
+            status = SleepCheckPasswordlessBatteryLowPowerModePermission(enable);
+            if (status != errAuthorizationDenied) {
+                break;
+            }
+            usleep(50 * 1000);
+        }
+        if (status != errAuthorizationSuccess) {
+            return status;
+        }
+    }
+
+    status = SleepRunPasswordlessBatteryLowPowerMode(enable);
+    return status == errAuthorizationDenied
+        ? errAuthorizationToolExecuteFailure
+        : status;
+}
+
+OSStatus SleepRestoreLowPowerModeWithoutAuthorization(bool enable) {
+    return SleepRunPasswordlessBatteryLowPowerMode(enable);
 }

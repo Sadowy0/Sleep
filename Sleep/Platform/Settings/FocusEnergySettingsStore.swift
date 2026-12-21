@@ -4,7 +4,7 @@ protocol FocusEnergySettingsStoring: AnyObject {
     var hidesOtherApplications: Bool { get set }
 }
 
-/// Stores the single, opt-in workspace change made by Agent Focus.
+/// Stores the workspace energy preference for Focus.
 /// Power policy itself remains process-scoped and is never persisted.
 final class UserDefaultsFocusEnergySettingsStore: FocusEnergySettingsStoring {
     private enum Key {
@@ -18,7 +18,7 @@ final class UserDefaultsFocusEnergySettingsStore: FocusEnergySettingsStoring {
     }
 
     var hidesOtherApplications: Bool {
-        get { defaults.bool(forKey: Key.hidesOtherApplications) }
+        get { defaults.object(forKey: Key.hidesOtherApplications) as? Bool ?? true }
         set { defaults.set(newValue, forKey: Key.hidesOtherApplications) }
     }
 }

@@ -4,13 +4,21 @@ import Cocoa
 struct FocusRunningApplication: Equatable, Sendable {
     let processIdentifier: Int32
     let bundleIdentifier: String
+    let bundlePath: String
     let isHidden: Bool
+
+    init(processIdentifier: Int32, bundleIdentifier: String, bundlePath: String = "", isHidden: Bool) {
+        self.processIdentifier = processIdentifier
+        self.bundleIdentifier = bundleIdentifier
+        self.bundlePath = bundlePath
+        self.isHidden = isHidden
+    }
 }
 
 @MainActor
 protocol FocusApplicationWorkspaceManaging: AnyObject {
-    func runningApplication(withBundleIdentifier bundleIdentifier: String) -> FocusRunningApplication?
-    func regularApplications(excludingBundleIdentifiers: Set<String>) -> [FocusRunningApplication]
+    func runningApplications(matching target: FocusApplicationTarget) -> [FocusRunningApplication]
+    func regularApplications() -> [FocusRunningApplication]
     func activate(_ application: FocusRunningApplication)
     func hide(_ application: FocusRunningApplication) -> Bool
     func unhide(_ application: FocusRunningApplication) -> Bool
@@ -24,19 +32,23 @@ final class NSWorkspaceFocusApplicationWorkspace: FocusApplicationWorkspaceManag
         self.workspace = workspace
     }
 
-    func runningApplication(withBundleIdentifier bundleIdentifier: String) -> FocusRunningApplication? {
+    func runningApplications(matching target: FocusApplicationTarget) -> [FocusRunningApplication] {
         workspace.runningApplications
-            .first(where: {
-                $0.bundleIdentifier == bundleIdentifier && !$0.isTerminated
+            .filter({ application in
+                guard let bundleIdentifier = application.bundleIdentifier,
+                      !application.isTerminated else { return false }
+                return target.matches(
+                    bundleIdentifier: bundleIdentifier,
+                    applicationPath: application.bundleURL?.standardizedFileURL.path ?? ""
+                )
             })
             .map(snapshot(for:))
     }
 
-    func regularApplications(excludingBundleIdentifiers: Set<String>) -> [FocusRunningApplication] {
+    func regularApplications() -> [FocusRunningApplication] {
         workspace.runningApplications.compactMap { application in
             guard application.activationPolicy == .regular,
-                  let bundleIdentifier = application.bundleIdentifier,
-                  !excludingBundleIdentifiers.contains(bundleIdentifier),
+                  application.bundleIdentifier != nil,
                   !application.isTerminated else {
                 return nil
             }
@@ -66,6 +78,7 @@ final class NSWorkspaceFocusApplicationWorkspace: FocusApplicationWorkspaceManag
         FocusRunningApplication(
             processIdentifier: application.processIdentifier,
             bundleIdentifier: application.bundleIdentifier ?? "",
+            bundlePath: application.bundleURL?.standardizedFileURL.path ?? "",
             isHidden: application.isHidden
         )
     }

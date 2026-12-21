@@ -175,6 +175,66 @@
         }
       }
     },
+    "sleep.focus.menu.title": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Focus Application"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Fokus aplikacji"}}
+      }
+    },
+    "sleep.focus.menu.doppler": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Doppler"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Doppler"}}
+      }
+    },
+    "sleep.focus.menu.choose": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Choose running application…"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Wybierz uruchomioną aplikację…"}}
+      }
+    },
+    "sleep.focus.menu.stop": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Stop focus"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Zakończ fokus"}}
+      }
+    },
+    "sleep.focus.error.title": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Cannot start application focus"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Nie można uruchomić fokusu aplikacji"}}
+      }
+    },
+    "sleep.focus.error.lowPowerTitle": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Cannot enable Low Power Mode"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Nie można włączyć trybu niskiego zużycia energii"}}
+      }
+    },
+    "sleep.focus.error.lowPowerMessage": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Sleep could not change the battery Low Power Mode setting. Try again."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Sleep nie mógł zmienić ustawienia trybu niskiego zużycia energii dla baterii. Spróbuj ponownie."}}
+      }
+    },
+    "sleep.focus.error.unavailable": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Doppler is not installed in /Applications."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Doppler nie jest zainstalowany w folderze /Applications."}}
+      }
+    },
+    "sleep.focus.error.noApplications": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "No Doppler applications are assigned to instances."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Do instancji nie przypisano żadnych aplikacji Dopplera."}}
+      }
+    },
+    "sleep.focus.error.notRunning": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "No Doppler instance application is currently running."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Żadna aplikacja instancji Dopplera nie jest teraz uruchomiona."}}
+      }
+    },
     "sleep.menu.settings": {
       "localizations": {
         "en": {

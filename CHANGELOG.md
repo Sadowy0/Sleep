@@ -7,6 +7,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.9.6] - 2026-12-21
+
+- Click the moon to open the menu. Scroll in either direction to toggle once per gesture.
+- Recover the status image after display changes and use a fallback when drawing fails.
+- Bound noninteractive command waits, serialize output reads and restore Focus battery settings asynchronously on quit.
+- Avoid recursive application scans when opening settings and discard superseded schedule reads.
+
+## [2.9.5] - 2026-10-07
+
+### Added
+- **Battery-aware Doppler Focus**: enables macOS Low Power Mode only while Sleep Focus is active for Doppler, system sleep is blocked, and the Mac is on battery; restores the prior battery setting when any condition ends or Sleep quits.
+
+## [2.9.4] - 2026-10-06
+
+### Added
+- **Doppler focus icon**: the Focus application chooser now includes one Doppler icon that selects all managed applications across Doppler instances.
+
+## [2.9.3] - 2026-10-06
+
+### Changed
+- **Temporary power focus**: starting a Doppler focus session no longer changes the persistent system sleep setting; it holds only an idle-sleep assertion for the session and releases it on stop, completion, low battery, or critical thermals.
+
+---
+
+## [2.9.2] - 2026-10-06
+
+### Changed
+- **Lower-impact Doppler focus**: focus uses a temporary idle-sleep assertion, so the display may sleep and the user's persistent `pmset` setting is left unchanged. The assertion is released when the focus session ends or reaches a battery/thermal safety cutoff.
+
+---
+
+## [2.9.1] - 2026-10-06
+
+### Changed
+- **Doppler-wide application focus**: all applications launched from Doppler instance slots are treated as one focus target, including applications started while focus is active.
+
+---
+
 ## [2.9.0] - 2026-09-20
 
 ### Added
