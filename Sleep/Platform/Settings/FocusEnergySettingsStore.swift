@@ -18,7 +18,7 @@ final class UserDefaultsFocusEnergySettingsStore: FocusEnergySettingsStoring {
     }
 
     var hidesOtherApplications: Bool {
-        get { defaults.object(forKey: Key.hidesOtherApplications) as? Bool ?? true }
+        get { defaults.object(forKey: Key.hidesOtherApplications) as? Bool ?? false }
         set { defaults.set(newValue, forKey: Key.hidesOtherApplications) }
     }
 }

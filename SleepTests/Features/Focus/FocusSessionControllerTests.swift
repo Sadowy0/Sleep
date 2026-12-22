@@ -12,14 +12,14 @@ final class FocusSessionControllerTests: XCTestCase {
         XCTAssertTrue(controller.isActive)
         XCTAssertEqual(sleepController.setPolicies, [.preventSystemSleep])
     }
-    func testFocusActivatesTargetAndOptionallyHidesOtherApplications() {
+    func testExplicitSelectionActivatesTargetAndOptionallyHidesOtherApplications() {
         let target = FocusApplicationTarget(bundleIdentifier: "com.example.agent", displayName: "Agent")
         let targetApp = runningApplication(101, target.bundleIdentifier)
         let otherApp = runningApplication(202, "com.example.browser")
         let workspace = FocusWorkspaceSpy(targetApplication: targetApp, regularApplications: [otherApp])
         let powerMonitor = FocusPowerMonitorSpy(), sleepController = FocusSleepPolicyControllerSpy()
         let controller = makeController(target: target, hidesOtherApplications: true, workspace: workspace, powerMonitor: powerMonitor, sleepController: sleepController)
-        controller.synchronize(with: .preventSystemSleep)
+        controller.selectedTargetDidChange(target)
         XCTAssertTrue(controller.isActive)
         XCTAssertEqual(workspace.activatedApplications, [targetApp])
         XCTAssertEqual(workspace.hiddenApplications, [otherApp])
@@ -106,9 +106,9 @@ final class FocusSessionControllerTests: XCTestCase {
             powerMonitor: FocusPowerMonitorSpy()
         )
 
+        controller.selectedTargetDidChange(target)
         controller.synchronize(with: .preventSystemSleep)
-
-        XCTAssertEqual(workspace.activatedApplications, [firstApplication])
+        XCTAssertTrue(workspace.activatedApplications.isEmpty)
         XCTAssertEqual(workspace.hiddenApplications, [unrelatedCopy])
     }
 

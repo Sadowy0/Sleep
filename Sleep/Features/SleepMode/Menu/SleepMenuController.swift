@@ -9,7 +9,6 @@ final class SleepMenuController: NSObject, NSMenuDelegate, SleepMenuSystemEventO
         case unavailable
     }
     private enum MenuPresentation: Equatable {
-        case main
         case settings
         case context
     }
@@ -21,17 +20,15 @@ final class SleepMenuController: NSObject, NSMenuDelegate, SleepMenuSystemEventO
     private let populateSettingsMenu: (@MainActor (NSMenu) -> Void)?
     private let onManualPolicyChange: (@MainActor (SleepPolicy) -> Void)?
     private let loginItemController: SleepMenuLoginItemController?
+    private let dockController: FocusMenuBarDockController?
     private let menu = NSMenu()
-    private let primaryItem = NSMenuItem()
-    private let settingsItem = NSMenuItem()
     private let quitItem = NSMenuItem()
-    private var focusApplicationMenu: FocusApplicationMenu?
     private var state: State = .loading
     private var lastVerifiedPolicy: SleepPolicy?
     private var reading = false
     private var toggleAfterRead = false
     private var requestGeneration = 0
-    private var menuPresentation: MenuPresentation = .main
+    private var menuPresentation: MenuPresentation = .settings
     private var renderedMenuPresentation: MenuPresentation?
     private var menuIsOpen = false
     private var systemEventObserver: SleepMenuSystemEventObserver?
@@ -58,10 +55,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate, SleepMenuSystemEventO
         iconPresenter: (any SleepStatusPresenting)? = nil,
         showSettings: @escaping @MainActor () -> Void = {},
         loginItemManager: (any LoginItemManaging)? = nil,
-        onStartDopplerFocus: @escaping @MainActor () -> Void = {},
-        onStopFocus: @escaping @MainActor () -> Void = {},
-        isDopplerFocusSelected: @escaping @MainActor () -> Bool = { false },
-        hasFocusTarget: @escaping @MainActor () -> Bool = { false },
+        dockController: FocusMenuBarDockController? = nil,
         failureAlertPresenter: @escaping @MainActor (String, String) -> Void =
             SleepMenuController.presentFailureAlert,
         onManualPolicyChange: (@MainActor (SleepPolicy) -> Void)? = nil
@@ -73,6 +67,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate, SleepMenuSystemEventO
         self.showSettings = showSettings
         self.failureAlertPresenter = failureAlertPresenter
         self.onManualPolicyChange = onManualPolicyChange
+        self.dockController = dockController
         self.loginItemController = loginItemManager.map {
             SleepMenuLoginItemController(
                 loginItemManager: $0,
@@ -80,15 +75,11 @@ final class SleepMenuController: NSObject, NSMenuDelegate, SleepMenuSystemEventO
             )
         }
         super.init()
-        focusApplicationMenu = FocusApplicationMenu(
-            onStart: onStartDopplerFocus, onChoose: { [weak self] in self?.showSettingsView() },
-            onStop: onStopFocus, isDopplerSelected: isDopplerFocusSelected,
-            hasTarget: hasFocusTarget)
         menu.delegate = self
         statusItem.menu = nil
         configureStatusItemButton()
         configureQuitItem()
-        rebuildMenu(for: .main)
+        configureDockController()
         self.systemEventObserver = SleepMenuSystemEventObserver(delegate: self)
         render()
         refreshPolicy()
@@ -105,16 +96,40 @@ final class SleepMenuController: NSObject, NSMenuDelegate, SleepMenuSystemEventO
         quitItem.action = #selector(quitApp)
         quitItem.keyEquivalent = ""
     }
+    private func configureDockController() {
+        guard let dockController else { return }
+        dockController.onDockStateChanged = { [weak self] isDocked in
+            guard let self else { return }
+            self.statusItem.isVisible = !isDocked
+            if !isDocked {
+                self.iconPresenter.refresh(animate: false)
+            }
+        }
+        dockController.onTogglePolicy = { [weak self] in
+            guard let self, !self.menuIsOpen else { return }
+            self.performPrimaryAction()
+        }
+        dockController.onOpenMenu = { [weak self] presentation, anchorView in
+            guard let self else { return }
+            let menuPresentation: MenuPresentation = (presentation == .context) ? .context : .settings
+            if menuPresentation == .settings {
+                self.showSettings()
+            }
+            self.openMenu(menuPresentation, relativeTo: anchorView)
+        }
+        dockController.isMenuOpen = { [weak self] in
+            self?.menuIsOpen == true
+        }
+        dockController.start()
+    }
     // MARK: - NSMenuDelegate
     func menuWillOpen(_ menu: NSMenu) {
         guard menu === self.menu else { return }
         menuIsOpen = true
-        statusItem.button?.highlight(true)
-        rebuildMenu(for: menuPresentation)
-        if menuPresentation == .main {
-            focusApplicationMenu?.reload()
-            refreshPolicy()
+        if dockController?.isDocked != true {
+            statusItem.button?.highlight(true)
         }
+        rebuildMenu(for: menuPresentation)
     }
 
     func menuDidClose(_ menu: NSMenu) {
@@ -122,7 +137,8 @@ final class SleepMenuController: NSObject, NSMenuDelegate, SleepMenuSystemEventO
         menuIsOpen = false
         statusItem.button?.highlight(false)
         renderedMenuPresentation = nil
-        menuPresentation = .main
+        menuPresentation = .settings
+        dockController?.handleMenuDidClose()
     }
 
     // MARK: - Policy & Menu Actions
@@ -143,7 +159,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate, SleepMenuSystemEventO
         case .changing: return
         }
     }
-    private func rebuildMenu(for presentation: MenuPresentation = .main) {
+    private func rebuildMenu(for presentation: MenuPresentation = .settings) {
         switch presentation {
         case .context:
             guard renderedMenuPresentation != .context else { return }
@@ -165,42 +181,26 @@ final class SleepMenuController: NSObject, NSMenuDelegate, SleepMenuSystemEventO
             menu.removeAllItems()
             populateSettingsMenu?(menu)
             renderedMenuPresentation = .settings
-
-        case .main:
-            guard renderedMenuPresentation != .main else { return }
-            menu.removeAllItems()
-            primaryItem.target = self
-            primaryItem.action = #selector(primaryAction)
-            menu.addItem(primaryItem)
-            menu.addItem(.separator())
-            if let focusMenuItem = focusApplicationMenu?.menuItem { menu.addItem(focusMenuItem) }
-            settingsItem.title = SleepModeStrings.settings
-            settingsItem.target = self
-            settingsItem.action = #selector(showSettingsView)
-            settingsItem.submenu = nil
-            menu.addItem(settingsItem)
-            renderedMenuPresentation = .main
-            render()
         }
     }
 
-    private func openMenu(_ presentation: MenuPresentation) {
+    private func openMenu(_ presentation: MenuPresentation, relativeTo anchorView: NSView? = nil) {
         menuPresentation = presentation
         if menuIsOpen {
             rebuildMenu(for: presentation)
             menu.update()
             return
         }
-        guard let button = statusItem.button else { return }
+        guard let targetView = anchorView ?? statusItem.button else { return }
         rebuildMenu(for: presentation)
         menu.update()
         menu.popUp(
             positioning: nil,
             at: NSPoint(
-                x: button.bounds.minX,
-                y: button.isFlipped ? button.bounds.maxY : button.bounds.minY
+                x: targetView.bounds.minX,
+                y: targetView.isFlipped ? targetView.bounds.maxY : targetView.bounds.minY
             ),
-            in: button
+            in: targetView
         )
     }
 
@@ -218,7 +218,8 @@ final class SleepMenuController: NSObject, NSMenuDelegate, SleepMenuSystemEventO
             menu.cancelTracking()
             return
         }
-        openMenu(.main)
+        showSettings()
+        openMenu(.settings)
     }
 
     private func openSettingsFromGesture() {
@@ -226,17 +227,9 @@ final class SleepMenuController: NSObject, NSMenuDelegate, SleepMenuSystemEventO
         openMenu(.settings)
     }
 
-    @objc private func primaryAction() { performPrimaryAction() }
-
-    @objc private func showSettingsView() {
-        menu.cancelTracking()
-        showSettings()
-        guard populateSettingsMenu != nil else { return }
-        DispatchQueue.main.async { [weak self] in self?.openMenu(.settings) }
-    }
-
-    var mainMenuItems: [NSMenuItem] {
-        rebuildMenu(for: .main)
+    var settingsMenuItems: [NSMenuItem] {
+        renderedMenuPresentation = nil
+        rebuildMenu(for: .settings)
         return menu.items
     }
 
@@ -250,7 +243,10 @@ final class SleepMenuController: NSObject, NSMenuDelegate, SleepMenuSystemEventO
     // MARK: - SleepMenuSystemEventObserving
 
     private func restoreStatusItem() {
-        if !statusItem.isVisible {
+        if dockController?.isDocked == true {
+            statusItem.isVisible = false
+            dockController?.requestProbe()
+        } else if !statusItem.isVisible {
             Logger().notice("Restoring hidden Sleep status item")
             statusItem.isVisible = true
         }
@@ -297,10 +293,6 @@ final class SleepMenuController: NSObject, NSMenuDelegate, SleepMenuSystemEventO
     // MARK: - Rendering & State
 
     private func render(animatePolicyTransition: Bool = false) {
-        primaryItem.title = SleepModeStrings.title(for: effectivePolicy)
-        primaryItem.state = .off
-        primaryItem.isEnabled = true
-
         switch state {
         case .policy(let policy):
             displayVerifiedPolicy(policy, animate: animatePolicyTransition)
@@ -313,6 +305,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate, SleepMenuSystemEventO
 
     private func displayVerifiedPolicy(_ policy: SleepPolicy, animate: Bool) {
         lastVerifiedPolicy = policy
+        dockController?.updatePolicy(policy)
         iconPresenter.display(
             policy: policy,
             statusDescription: SleepModeStrings.statusDescription(for: policy),

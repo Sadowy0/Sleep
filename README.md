@@ -1,81 +1,107 @@
 # Sleep
 
-Sleep is a native, minimalist macOS menu-bar app for toggling the persistent system sleep setting (`pmset disablesleep`).
+Sleep is a **free, open-source** (MIT) native macOS menu-bar utility for controlling system sleep (`pmset disablesleep`) without cluttering your menu bar.
 
-- **Click the moon** to open the main menu. Right-click or Control-click for login and quit options. Drag down for settings.
-- **Scroll vertically over the moon** in either direction to toggle sleep once per gesture. Trackpad momentum is ignored. Wheel events less than 250 ms apart count as one gesture.
-- **Turn off sleep** sets `/usr/bin/pmset -a disablesleep 1` (keeps your Mac awake).
-- **Turn on sleep** sets `/usr/bin/pmset -a disablesleep 0` (allows normal system sleep).
-- On the first requested change, macOS asks for an administrator password once. Sleep safely installs an atomic sudoers rule limited to the two sleep commands and `/usr/bin/pmset -b lowpowermode 0` or `1` for Doppler Focus (`/private/etc/sudoers.d/sleepmode-pmset`), verified with `visudo`. Subsequent launches, builds, and schedule triggers execute silently without password prompts.
-- **Sleep Settings…** opens a native inline menu with:
-  - **Daily Schedule**: An interactive 24-hour bar timeline. Click or drag to set hours when sleep should be allowed (blue, **ON**) vs prevented (dimmed, **OFF** / Mac awake). Features instant canvas-drawn in-app hover badges (`XX:00`), an **ON / OFF** micro-legend, a real-time current hour indicator dot, and full keyboard navigation (`Arrow keys`, `Shift + Arrows` range selection, `Space / Return`). Collapses seamlessly when disabled.
-  - **Quick Duration Presets (`1h`, `2h`, `3h`, `6h`, `8h`)**: Instantly disables sleep for the upcoming N hours starting from now, automatically wrapping around midnight.
-  - **Named Schedule Templates**: One-click templates for **Night** (sleep OFF 23:00–07:00), **Day** (sleep OFF 08:00–20:00), **Work** (sleep OFF 09:00–17:00), **Home** (sleep OFF 17:00–23:00), and **Clear** (resets all 24 hours to normal sleep ON).
-  - **Preset Buttons**: Borderless plain-text controls (`PresetPillButton`) with responsive hover/press feedback and pointer cursors.
-  - **Start at login**: Native `SMAppService` integration keeping the schedule active across user sessions.
-  - **Administrator permission**: Live permission verification with a one-click repair action.
+![Sleep docked onto the macOS system Focus icon with its direct menu and 24-hour schedule](Media/hero-focus-dock.png)
+
+## How It Works
+
+Instead of sitting next to your other icons permanently, **Sleep docks directly onto the macOS system Focus crescent moon** (with a graceful standalone menu-bar icon fallback whenever Accessibility permission is not yet enabled):
+
+- **Scroll vertically over the Focus icon** (in either direction) to toggle system sleep once per gesture. Trackpad momentum is ignored; wheel ticks within 250 ms count as one gesture.
+- **System sleep ON (normal):** no Sleep badge is drawn — you see only the clean macOS Focus moon.
+- **System sleep OFF (Mac stays awake):** a tiny sun badge appears inside the top-right hollow of the Focus crescent moon.
+- **Left-click the sun badge** (or fallback status icon) to open the **direct menu** with **Focus application** and **Daily Schedule** — no extra intermediate menu, no `Turn on sleep` item, and no `Hide other apps` clutter.
+- **Right-click / Control-click** opens the compact context menu (**Start at login** and **Quit Sleep**).
+
+| Direct menu (compact) | Daily Schedule expanded | Focus dock & context menu |
+| --- | --- | --- |
+| ![Compact direct menu with Focus application and Daily Schedule toggle](Media/menu-focus-collapsed.png) | ![Expanded Daily Schedule 24-hour timeline with hover badge and quick presets](Media/menu-daily-schedule.png) | ![System Focus dock states and right-click context menu](Media/menubar-states.png) |
+
+## Features
+
+- **System Sleep Toggle (`pmset disablesleep`)**:
+  - **Sleep OFF** runs `/usr/bin/pmset -a disablesleep 1` (keeps your Mac awake).
+  - **Sleep ON** runs `/usr/bin/pmset -a disablesleep 0` (restores normal system sleep).
+  - On the first change, macOS asks for an administrator password once and installs an atomic, `visudo`-verified rule at `/private/etc/sudoers.d/sleepmode-pmset` limited to those two exact sleep commands plus `/usr/bin/pmset -b lowpowermode 0` or `1` for optional battery-aware Focus sessions.
+- **Focus Application**:
+  - Pick any running app icon directly in the menu (shows up to 6 running regular apps) to hold an idle-sleep assertion that ends automatically when that app closes (or on low battery / serious thermal state).
+- **Daily Schedule**:
+  - Interactive 24-hour bar timeline: click or drag to toggle hours between **ON** (blue, normal sleep allowed) and **OFF** (dimmed, Mac kept awake).
+  - Includes an instant `XX:00` hover badge, an **ON / OFF** legend, current-hour indicator dot, and full keyboard navigation (`Arrow keys`, `Shift + Arrows`, `Space / Return`).
+  - **Quick duration presets (`1h`, `2h`, `3h`, `6h`, `8h`)** disable sleep for the next N hours from now (wrapping past midnight).
+  - **Named templates:** **Night** (awake 23:00–07:00), **Day** (awake 08:00–20:00), **Work** (awake 09:00–17:00), **Home** (awake 17:00–23:00), and **Clear** (normal sleep all 24 hours).
+  - Collapses cleanly when toggled off and reverts state with an alert if saving fails.
 - **Apple Shortcuts & Siri**:
-  - Native `AppIntents` support (`ToggleSleepModeIntent`, `SetSleepModeIntent`, `GetSleepStatusIntent`).
-  - Pre-configured Siri phrases via `AppShortcutsProvider` (*"Toggle Sleep"*, *"Check Sleep"*).
-  - Returns boolean outputs for building automation in the Shortcuts app.
-- **Multi-Language & RTL Localization**:
-  - Full native translations in **English (`en`)**, **Polish (`pl`)**, **German (`de`)**, **Spanish (`es`)**, **French (`fr`)**, **Italian (`it`)**, **Brazilian Portuguese (`pt-BR`)**, **Ukrainian (`uk`)**, and **Japanese (`ja`)** via Apple String Catalogs (`Localizable.xcstrings`).
-  - Bidirectional layout support for **Right-to-Left (RTL)** languages with mirrored geometry and navigation.
-  - Dynamic localized numeral formatting via `NumberFormatter`.
-- **Accessibility & Inclusive Design**:
-  - Full VoiceOver support: custom `HourAccessibilityElement` exposes each 24-hour segment as an individual `.checkBox` with precise screen coordinates, localized time ranges, dynamic values, and activation actions.
-  - Dynamic background transition announcements via VoiceOver (`NSAccessibility.announcementRequested`).
-  - Keyboard range selection with `Shift + Arrow` keys and custom focus ring masks.
-  - Respects macOS accessibility settings, including **Reduce Motion** (`NSWorkspace.accessibilityDisplayShouldReduceMotion`).
-- **Security, Battery & Efficiency**:
-  - Single AppKit target plus unit tests.
-  - Zero background daemons, zero helper services, zero XPC connections, zero Developer ID requirements.
-  - **100% Event-Driven & Zero Battery Drain**: Zero background polling or timers. The app relies exclusively on macOS system event notifications (`didWake`, `screensDidWake`, `sessionDidBecomeActive`, `menuWillOpen`) and precise one-shot schedule timers, yielding **0.00% idle CPU** and zero impact on MacBook battery life.
-  - **Ephemeral 0.48s Animations**: `CADisplayLink` drivers only run during user-triggered state transitions and are immediately invalidated, with pre-rendered frame caches avoiding real-time GPU/CPU rasterization.
-  - Swift 6 with complete strict concurrency checking (`SWIFT_STRICT_CONCURRENCY: complete`) and native `async/await` domain protocols.
-  - Strict Clean Code standard: **100% of source files are under 400 lines of code** (automatically enforced in CI).
+  - Native `AppIntents` (`ToggleSleepModeIntent`, `SetSleepModeIntent`, `GetSleepStatusIntent`) and Siri phrases via `AppShortcutsProvider`.
+- **9 Languages & RTL Support**:
+  - English (`en`), Polish (`pl`), German (`de`), Spanish (`es`), French (`fr`), Italian (`it`), Brazilian Portuguese (`pt-BR`), Ukrainian (`uk`), and Japanese (`ja`), with mirrored RTL timeline layout and localized numerals.
+- **Accessibility & Efficiency**:
+  - Full VoiceOver support (`HourAccessibilityElement` exposes each hour as a `.checkBox`), transition announcements, custom focus rings, and **Reduce Motion** support.
+  - Zero `pmset` polling, zero daemons, zero XPC helpers, zero telemetry. When Accessibility trust is enabled, a lightweight utility check tracks only the Focus icon coordinates so the badge stays aligned (including across menu-bar overflow `>>` and notches).
+  - Swift 6 with complete strict concurrency checking and a CI-enforced `< 400` lines limit per source file.
 
-## Architecture
+## Requirements
 
-- **Sleep/App**: AppKit entry point (`main.swift`), application delegate (`AppDelegate.swift`), App Intents, and Siri Shortcuts.
-- **Sleep/Domain**: Domain models (`SleepPolicy`, `SleepSchedule`, `SleepPolicyError`), protocols (`SleepPolicyControlling`), and notification definitions. Pure Swift Foundation, free of UI or Security dependencies.
-- **Sleep/Features/Settings**:
-  - `HourTimelineView.swift` & `HourTimelineGeometry.swift`: Interactive 24-hour bar canvas, geometry math, and drawing.
-  - `HourAccessibilityElement.swift`: VoiceOver accessibility element per hour slot.
-  - `PresetPillButton.swift`: Borderless preset button with hover/press feedback and pointer cursor.
-  - `SleepScheduleSettingsSection.swift`: Daily schedule section layout, toggle, and preset handlers.
-  - `SleepSettingsSectionLayout.swift`: Reusable settings section layouts and accessible switches (`CompactToggleSwitch`, `AccessibleToggleSwitch`).
-  - `SleepScheduleCoordinator.swift`: Schedule timing, transitions, host policy snapshotting, and restoration.
-  - `SleepLoginItemSettingsSection.swift` & `SleepPermissionSettingsSection.swift`: Permission and login item sections.
-- **Sleep/Features/SleepMode/Menu**:
-  - `SleepMenuController.swift`: Menu lifecycle, state machine, and policy actions.
-  - `SleepStatusItemGestureRecognizer.swift`: Decoupled left/right click event interception and routing.
-  - `SleepMenuSystemEventObserver.swift`: Decoupled system sleep, wake, screen, and session lifecycle observers.
-  - `SleepModeStrings.swift`: Localized menu and status string accessors.
-- **Sleep/Features/SleepMode/StatusIcon**: Frame-accurate status icon animations (`CADisplayLink` driver, timeline interpolator, SF Symbol glyph extractor, and icon caching).
-- **Sleep/Platform/LoginItem**: Apple `ServiceManagement` (`SMAppService`) login item wrapper.
-- **Sleep/Platform/Settings**: Non-sensitive daily schedule persistence via `UserDefaultsSleepScheduleStore`.
-- **Sleep/Platform/SystemSleep**: Fixed, unchangeable command execution (`PMSetCommandExecutor`), output parser (`PMSetOutputParser`), serialized verification store (`SystemSleepPolicyStore`), and privileged C authorization wrapper (`PrivilegedPMSetAuthorization.c`).
-- **SleepTests**: Comprehensive unit test suite mirroring the feature and platform layers.
+- **macOS 15 or later** (Apple Silicon or Intel)
+- **Xcode** (command-line tools / Xcode build environment) to build locally
+- **Optional:** [XcodeGen](https://github.com/yonaskolb/XcodeGen) only if you edit `project.yml`
 
-## Build and Installation
+## Installation
 
-To verify project structure, clean code line limits, and rules:
+1. Clone the repository:
 
 ```sh
-./scripts/verify_project_structure.sh
+git clone https://github.com/Sadowy0/Sleep.git
+cd Sleep
 ```
 
-To run full automated CI checks (shell syntax, structure verification, unit tests with code coverage, and Release build):
-
-```sh
-./scripts/run_ci.sh
-```
-
-To install and launch locally in `/Applications/Sleep.app`:
+2. Build, ad-hoc sign, install to `/Applications/Sleep.app`, and launch it:
 
 ```sh
 ./scripts/install_local.sh
 ```
 
-For release notes and version history, see [CHANGELOG.md](CHANGELOG.md).
+3. **Enable Focus-icon docking (one-time):**
+   - Open **System Settings → Privacy & Security → Accessibility** and enable **Sleep** (`/Applications/Sleep.app`).
+   - This lets Sleep read the position of the system Focus moon and attach the tiny sun badge and scroll toggle to it. Without Accessibility access, Sleep still works normally using its fallback standalone menu-bar icon.
+   - *Note:* Because local builds use ad-hoc signing (`CODE_SIGN_IDENTITY=-`), macOS may ask you to re-toggle the Accessibility checkbox after rebuilding `/Applications/Sleep.app`.
+
+4. **First sleep toggle (one-time):**
+   - Scroll over the Focus icon (or fallback icon). macOS asks for your administrator password once to install the narrowly scoped sudoers rule; subsequent toggles and schedule transitions run silently.
+
+## Verification & CI
+
+Run the structure validator (line limits, exact source lists, localization keys, and security boundaries):
+
+```sh
+./scripts/verify_project_structure.sh
+```
+
+Run the full CI check (shell syntax, structure rules, unit tests with coverage, and Release build):
+
+```sh
+./scripts/run_ci.sh
+```
+
+> **Note:** `Sleep` sets `LSMultipleInstancesProhibited = true`, so `scripts/run_ci.sh` executes hosted unit tests in a single test runner while keeping parallel compilation (`-jobs`).
+
+## Architecture
+
+- **Sleep/App**: AppKit entry point (`main.swift`), `AppDelegate.swift`, App Intents, and Siri Shortcuts.
+- **Sleep/Domain**: Pure Swift models (`SleepPolicy`, `SleepSchedule`, `SleepPolicyError`) and `SleepPolicyControlling`.
+- **Sleep/Features/Focus**: App-anchored focus sessions, Doppler group matching, power/thermal safety monitors.
+- **Sleep/Features/Settings**: `SleepSettingsWindowController`, `FocusApplicationSettingsSection`, `SleepScheduleSettingsSection`, `HourTimelineView`, `HourTimelineGeometry`, `HourAccessibilityElement`, `PresetPillButton`, `SleepScheduleCoordinator`, login item and permission sections.
+- **Sleep/Features/SleepMode/Menu**: `SleepMenuController` (direct settings + context menus), `SleepStatusItemGestureRecognizer`, `SleepMenuSystemEventObserver`, `SleepModeStrings`.
+- **Sleep/Features/SleepMode/StatusIcon**:
+  - `FocusMenuBarAnchorTracker.swift`: Read-only AX probe for `com.apple.menuextra.focusmode` (`MenuBarAgent` / `ControlCenter`).
+  - `FocusMenuBarDockLayout.swift`: Pure geometry, visibility checks, top-right badge placement, and anti-ghost rules.
+  - `FocusMenuBarDockView.swift`: Vector template sun badge and borderless non-activating `NSPanel`.
+  - `FocusMenuBarDockController.swift`: Settle/fade lifecycle and passive scroll-to-toggle monitor.
+  - `SleepModeIconFactory.swift` / `SleepStatusIconPresenter.swift`: Animated standalone fallback icon.
+- **Sleep/Platform**: `SMAppService` login wrapper, IOKit assertion wrapper, `UserDefaults` stores, fixed `pmset` executor/parser, and scoped C authorization installer.
+- **SleepTests**: Unit tests mirroring domain, feature, Focus dock layout, menu, icon, and platform layers.
+
+## License
+
+Free and open source under the [MIT License](LICENSE). See [CHANGELOG.md](CHANGELOG.md) for release history.

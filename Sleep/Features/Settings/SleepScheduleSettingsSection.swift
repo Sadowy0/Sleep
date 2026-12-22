@@ -21,6 +21,7 @@ final class SleepScheduleSettingsSection: NSStackView {
     private(set) var timelineHeightConstraint: NSLayoutConstraint!
 
     var onToggleChanged: (@MainActor () -> Void)?
+    var onError: (@MainActor (String) -> Void)?
 
     init(scheduleManager: any SleepScheduleManaging) {
         self.scheduleManager = scheduleManager
@@ -40,7 +41,10 @@ final class SleepScheduleSettingsSection: NSStackView {
         let schedule = scheduleManager.schedule
         scheduleToggle.state = schedule.isEnabled ? .on : .off
         timelineView.activeHours = schedule.activeHours
-        let isEnabled = schedule.isEnabled
+        applyExpandedState(schedule.isEnabled)
+    }
+
+    private func applyExpandedState(_ isEnabled: Bool) {
         timelineContainer.isHidden = !isEnabled
         timelineHeightConstraint.constant = isEnabled ? Self.timelineTotalHeight : 0.0
         timelineView.alphaValue = isEnabled ? 1.0 : 0.0
@@ -61,17 +65,19 @@ final class SleepScheduleSettingsSection: NSStackView {
 
         timelineView.onScheduleChange = { [weak self] updatedHours in
             guard let self else { return }
-            if self.scheduleToggle.state == .off {
+            let wasOff = (self.scheduleToggle.state == .off)
+            if wasOff {
                 self.scheduleToggle.state = .on
-                self.timelineContainer.isHidden = false
-                self.timelineHeightConstraint.constant = Self.timelineTotalHeight
-                self.timelineView.alphaValue = 1.0
-                self.presetsTitleLabel.alphaValue = 1.0
-                self.quickHoursStackView.alphaValue = 1.0
-                self.namedPresetsStackView.alphaValue = 1.0
+                self.applyExpandedState(true)
+            }
+            guard self.saveSchedule(updatedHours) else {
+                self.reload()
+                self.onToggleChanged?()
+                return
+            }
+            if wasOff {
                 self.onToggleChanged?()
             }
-            self.saveSchedule(updatedHours)
         }
     }
 
@@ -252,12 +258,7 @@ final class SleepScheduleSettingsSection: NSStackView {
         timelineView.activeHours = hours
         if scheduleToggle.state == .off {
             scheduleToggle.state = .on
-            timelineContainer.isHidden = false
-            timelineHeightConstraint.constant = Self.timelineTotalHeight
-            timelineView.alphaValue = 1.0
-            presetsTitleLabel.alphaValue = 1.0
-            quickHoursStackView.alphaValue = 1.0
-            namedPresetsStackView.alphaValue = 1.0
+            applyExpandedState(true)
             onToggleChanged?()
         }
         saveSchedule(hours)
@@ -271,21 +272,27 @@ final class SleepScheduleSettingsSection: NSStackView {
             hours = SleepSchedule.defaultSleepHours
             timelineView.activeHours = hours
         }
-        saveSchedule(hours)
-        timelineContainer.isHidden = !isEnabled
-        timelineHeightConstraint.constant = isEnabled ? Self.timelineTotalHeight : 0.0
-        timelineView.alphaValue = isEnabled ? 1.0 : 0.0
-        presetsTitleLabel.alphaValue = isEnabled ? 1.0 : 0.0
-        quickHoursStackView.alphaValue = isEnabled ? 1.0 : 0.0
-        namedPresetsStackView.alphaValue = isEnabled ? 1.0 : 0.0
+        guard saveSchedule(hours) else {
+            reload()
+            onToggleChanged?()
+            return
+        }
+        applyExpandedState(isEnabled)
         onToggleChanged?()
     }
 
-    private func saveSchedule(_ hours: Set<Int>) {
+    @discardableResult
+    private func saveSchedule(_ hours: Set<Int>) -> Bool {
         let schedule = SleepSchedule(
             isEnabled: scheduleToggle.state == .on,
             activeHours: hours
         )
-        try? scheduleManager.updateSchedule(schedule)
+        do {
+            try scheduleManager.updateSchedule(schedule)
+            return true
+        } catch {
+            onError?(error.localizedDescription)
+            return false
+        }
     }
 }

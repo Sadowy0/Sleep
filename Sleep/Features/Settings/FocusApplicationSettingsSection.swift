@@ -133,25 +133,20 @@ final class RunningFocusApplicationProvider: FocusApplicationProviding {
 @MainActor
 final class FocusApplicationSettingsSection: NSStackView {
     private let store: any FocusApplicationTargetStoring
-    private let energySettings: any FocusEnergySettingsStoring
     private let provider: any FocusApplicationProviding
     private let applicationButtons = NSStackView()
     private let detailLabel = SleepSettingsSectionLayout.makeSecondaryLabel()
-    private let hideOtherApplicationsToggle = CompactToggleSwitch()
     private var targetsByButton: [ObjectIdentifier: FocusApplicationTarget] = [:]
     private var applicationButtonList: [FocusApplicationButton] = []
     private var hasInstalledInitialFocus = false
 
     var onSelectionChange: (@MainActor (FocusApplicationTarget?) -> Void)?
-    var onEnergySettingsChange: (@MainActor () -> Void)?
 
     init(
         store: any FocusApplicationTargetStoring,
-        energySettings: any FocusEnergySettingsStoring,
         provider: any FocusApplicationProviding = RunningFocusApplicationProvider()
     ) {
         self.store = store
-        self.energySettings = energySettings
         self.provider = provider
         super.init(frame: .zero)
         buildLayout()
@@ -177,7 +172,6 @@ final class FocusApplicationSettingsSection: NSStackView {
     func reload() {
         let options = provider.availableApplications()
         rebuildApplicationButtons(options)
-        hideOtherApplicationsToggle.state = energySettings.hidesOtherApplications ? .on : .off
         if let selectedTarget = store.selectedTarget {
             detailLabel.stringValue = String(
                 format: SleepSettingsStrings.focusApplicationSelected,
@@ -210,23 +204,6 @@ final class FocusApplicationSettingsSection: NSStackView {
         applicationButtons.alignment = .centerY
         applicationButtons.spacing = 8
         addArrangedSubview(applicationButtons)
-
-        hideOtherApplicationsToggle.target = self
-        hideOtherApplicationsToggle.action = #selector(hideOtherApplicationsChanged)
-        hideOtherApplicationsToggle.setAccessibilityLabel(SleepSettingsStrings.focusHideOtherApplications)
-        let hideOtherApplicationsLabel = NSTextField(
-            labelWithString: SleepSettingsStrings.focusHideOtherApplications
-        )
-        hideOtherApplicationsLabel.font = .systemFont(ofSize: 12, weight: .medium)
-        hideOtherApplicationsLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let hideOtherApplicationsRow = NSStackView(
-            views: [hideOtherApplicationsLabel, hideOtherApplicationsToggle]
-        )
-        hideOtherApplicationsRow.orientation = .horizontal
-        hideOtherApplicationsRow.alignment = .centerY
-        hideOtherApplicationsRow.distribution = .fill
-        addArrangedSubview(hideOtherApplicationsRow)
-        hideOtherApplicationsRow.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
     }
 
     private func rebuildApplicationButtons(_ options: [FocusApplicationOption]) {
@@ -292,10 +269,5 @@ final class FocusApplicationSettingsSection: NSStackView {
         guard !applicationButtonList.isEmpty else { return }
         let nextIndex = min(max(index + delta, 0), applicationButtonList.count - 1)
         window?.makeFirstResponder(applicationButtonList[nextIndex])
-    }
-
-    @objc private func hideOtherApplicationsChanged() {
-        energySettings.hidesOtherApplications = hideOtherApplicationsToggle.state == .on
-        onEnergySettingsChange?()
     }
 }

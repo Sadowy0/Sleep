@@ -51,7 +51,6 @@ final class SleepSettingsWindowController: NSObject {
         loginItemManager: any LoginItemManaging,
         permissionManager: any SystemSleepPermissionManaging,
         focusApplicationStore: any FocusApplicationTargetStoring,
-        focusEnergySettings: any FocusEnergySettingsStoring,
         onFocusApplicationChange: @escaping @MainActor (FocusApplicationTarget?) -> Void
     ) {
         scheduleSection = SleepScheduleSettingsSection(scheduleManager: scheduleManager)
@@ -64,8 +63,7 @@ final class SleepSettingsWindowController: NSObject {
             errorPresenter: errorPresenter
         )
         focusApplicationSection = FocusApplicationSettingsSection(
-            store: focusApplicationStore,
-            energySettings: focusEnergySettings
+            store: focusApplicationStore
         )
 
         super.init()
@@ -74,6 +72,12 @@ final class SleepSettingsWindowController: NSObject {
             guard let self else { return }
             self.updateScheduleWrapperFrame()
             self.scheduleItem.menu?.update()
+        }
+        scheduleSection.onError = { [weak self] message in
+            self?.errorPresenter.presentError(
+                title: SleepModeStrings.operationFailedTitle,
+                message: message
+            )
         }
 
         permissionSection.onStatusChange = { [weak self] status in
@@ -84,12 +88,10 @@ final class SleepSettingsWindowController: NSObject {
             self.updatePermissionWrapperFrame()
             self.scheduleItem.menu?.update()
         }
-        focusApplicationSection.onSelectionChange = onFocusApplicationChange
-    }
-
-    var onFocusEnergySettingsChange: (@MainActor () -> Void)? {
-        didSet {
-            focusApplicationSection.onEnergySettingsChange = onFocusEnergySettingsChange
+        focusApplicationSection.onSelectionChange = { [weak self] target in
+            onFocusApplicationChange(target)
+            self?.updateFocusApplicationWrapperFrame()
+            self?.focusApplicationItem.menu?.update()
         }
     }
 
@@ -106,18 +108,24 @@ final class SleepSettingsWindowController: NSObject {
     }
 
     private func updateScheduleWrapperFrame() {
+        scheduleWrapper.needsLayout = true
         scheduleWrapper.layoutSubtreeIfNeeded()
-        scheduleWrapper.frame = NSRect(origin: .zero, size: scheduleWrapper.fittingSize)
+        scheduleWrapper.setFrameSize(scheduleWrapper.fittingSize)
+        scheduleWrapper.needsDisplay = true
     }
 
     private func updatePermissionWrapperFrame() {
+        permissionWrapper.needsLayout = true
         permissionWrapper.layoutSubtreeIfNeeded()
-        permissionWrapper.frame = NSRect(origin: .zero, size: permissionWrapper.fittingSize)
+        permissionWrapper.setFrameSize(permissionWrapper.fittingSize)
+        permissionWrapper.needsDisplay = true
     }
 
     private func updateFocusApplicationWrapperFrame() {
+        focusApplicationWrapper.needsLayout = true
         focusApplicationWrapper.layoutSubtreeIfNeeded()
-        focusApplicationWrapper.frame = NSRect(origin: .zero, size: focusApplicationWrapper.fittingSize)
+        focusApplicationWrapper.setFrameSize(focusApplicationWrapper.fittingSize)
+        focusApplicationWrapper.needsDisplay = true
     }
 
     /// Populates the status item's menu with the settings items.

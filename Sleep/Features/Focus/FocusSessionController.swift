@@ -86,7 +86,8 @@ final class FocusSessionController {
     func synchronize(with policy: SleepPolicy) {
         switch policy {
         case .preventSystemSleep:
-            startSessionIfPossible()
+            guard !isKeepingAwake else { onStateChange?(); return }
+            startSessionIfPossible(activateTarget: false)
         case .allowSystemSleep:
             stopSession()
         }
@@ -95,7 +96,7 @@ final class FocusSessionController {
     func selectedTargetDidChange(_ target: FocusApplicationTarget?) {
         stopSession()
         guard target != nil else { return }
-        startSessionIfPossible()
+        startSessionIfPossible(activateTarget: target?.isDopplerFocusTarget == false)
     }
 
     func energySettingsDidChange() {
@@ -146,7 +147,7 @@ final class FocusSessionController {
         }
     }
 
-    private func startSessionIfPossible() {
+    private func startSessionIfPossible(activateTarget: Bool) {
         guard let target = targetStore.selectedTarget,
               !workspace.runningApplications(matching: target).isEmpty else {
             stopSession()
@@ -172,7 +173,8 @@ final class FocusSessionController {
                 return
             }
 
-            self.workspace.activate(application)
+            // A policy refresh or a group selection must never raise an arbitrary Space.
+            if activateTarget { self.workspace.activate(application) }
             if self.energySettings.hidesOtherApplications {
                 self.quietOtherApplications()
             }

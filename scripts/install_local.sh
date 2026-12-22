@@ -3,20 +3,23 @@
 set -eu
 
 project_root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
-derived_data=${SLEEP_DERIVED_DATA_PATH:-}
-owns_derived_data=false
+if [ "${DOPPLER_ON_HOST:-0}" != "1" ] && [ "${DOPPEL_MANAGED_APPLICATION:-0}" = "1" ] && [ -f "/Users/Mike/Documents/Projects/0. Personal/0.Doppler/engine/build-queue.py" ]; then
+    exec /usr/bin/python3 -B "/Users/Mike/Documents/Projects/0. Personal/0.Doppler/engine/build-queue.py" --label "sleep-install" -- "$0" "$@"
+fi
+derived_data=${SLEEP_DERIVED_DATA_PATH:-$HOME/Library/Caches/Sleep/DerivedData}
+host_cpus=$(/usr/bin/python3 -B -c 'import os; print(os.cpu_count() or 8)' 2>/dev/null || printf '8')
+build_jobs=$host_cpus
+if [ "$host_cpus" -ge 8 ]; then build_jobs=$((host_cpus - 1)); fi
+[ "$build_jobs" -ge 4 ] || build_jobs=4
 installed_application=/Applications/Sleep.app
 trash_helper=$(command -v agent-trash || true)
+[ -n "$trash_helper" ] || trash_helper="$HOME/.local/share/doppler/agent-bin/agent-trash"
 [ -n "$trash_helper" ] && [ -x "$trash_helper" ] || {
     printf '%s\n' 'error: Sleep install: System Trash helper is required' >&2
     exit 1
 }
 staging_directory=$(mktemp -d /tmp/Sleep-install-staging.XXXXXX)
-
-if [ -z "$derived_data" ]; then
-    derived_data=$(mktemp -d /tmp/Sleep-install-derived-data.XXXXXX)
-    owns_derived_data=true
-fi
+mkdir -p "$derived_data"
 
 fail() {
     printf '%s\n' "error: Sleep install: $1" >&2
@@ -30,9 +33,6 @@ esac
 
 cleanup() {
     [ ! -e "$staging_directory" ] || "$trash_helper" "$staging_directory"
-    if [ "$owns_derived_data" = true ]; then
-        [ ! -e "$derived_data" ] || "$trash_helper" "$derived_data"
-    fi
 }
 
 trap cleanup EXIT
@@ -45,7 +45,7 @@ build_release() {
         -project "$project_root/Sleep.xcodeproj" \
         -scheme Sleep \
         -configuration Release \
-        -jobs 1 \
+        -jobs "$build_jobs" \
         "$@" \
         CODE_SIGN_STYLE=Manual \
         CODE_SIGN_IDENTITY=- \

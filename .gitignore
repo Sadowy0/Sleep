@@ -21,3 +21,7 @@ Packages/
 *.xcresult
 *.zip
 *.profraw
+
+# Agent / editor local state (not source of truth)
+.serena/
+hive/

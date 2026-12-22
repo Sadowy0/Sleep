@@ -54,7 +54,6 @@ for required_file in \
     Sleep/Domain/SleepPolicyError.swift \
     Sleep/Domain/SleepSchedule.swift \
     Sleep/Features/Focus/DopplerFocusApplicationProvider.swift \
-    Sleep/Features/Focus/FocusApplicationMenu.swift \
     Sleep/Features/Focus/FocusApplicationWorkspace.swift \
     Sleep/Features/Focus/FocusLowPowerModeCoordinator.swift \
     Sleep/Features/Focus/FocusPowerMonitor.swift \
@@ -79,6 +78,10 @@ for required_file in \
     Sleep/Features/SleepMode/Menu/SleepMenuSystemEventObserver.swift \
     Sleep/Features/SleepMode/Menu/SleepStatusItemGestureRecognizer.swift \
     Sleep/Features/SleepMode/Menu/SleepModeStrings.swift \
+    Sleep/Features/SleepMode/StatusIcon/FocusMenuBarAnchorTracker.swift \
+    Sleep/Features/SleepMode/StatusIcon/FocusMenuBarDockController.swift \
+    Sleep/Features/SleepMode/StatusIcon/FocusMenuBarDockLayout.swift \
+    Sleep/Features/SleepMode/StatusIcon/FocusMenuBarDockView.swift \
     Sleep/Features/SleepMode/StatusIcon/SleepModeIconFactory.swift \
     Sleep/Features/SleepMode/StatusIcon/SleepModeIconGlyphExtractor.swift \
     Sleep/Features/SleepMode/StatusIcon/SleepModeIconTimeline.swift \
@@ -110,6 +113,7 @@ for required_file in \
     SleepTests/Platform/SystemSleepPolicyStoreTests.swift \
     SleepTests/SleepMode/Menu/SleepMenuControllerEventsTests.swift \
     SleepTests/SleepMode/Menu/SleepMenuControllerTests.swift \
+    SleepTests/SleepMode/StatusIcon/FocusMenuBarDockLayoutTests.swift \
     SleepTests/SleepMode/StatusIcon/SleepModeIconFactoryTests.swift \
     SleepTests/SleepMode/StatusIcon/SleepModeIconTimelineTests.swift \
     SleepTests/SleepMode/StatusIcon/SleepStatusIconPresenterTests.swift \
@@ -180,7 +184,6 @@ Sleep/Domain/SleepPolicyControlling.swift
 Sleep/Domain/SleepPolicyError.swift
 Sleep/Domain/SleepSchedule.swift
 Sleep/Features/Focus/DopplerFocusApplicationProvider.swift
-Sleep/Features/Focus/FocusApplicationMenu.swift
 Sleep/Features/Focus/FocusApplicationWorkspace.swift
 Sleep/Features/Focus/FocusLowPowerModeCoordinator.swift
 Sleep/Features/Focus/FocusPowerMonitor.swift
@@ -205,6 +208,10 @@ Sleep/Features/SleepMode/Menu/SleepMenuLoginItemController.swift
 Sleep/Features/SleepMode/Menu/SleepMenuSystemEventObserver.swift
 Sleep/Features/SleepMode/Menu/SleepModeStrings.swift
 Sleep/Features/SleepMode/Menu/SleepStatusItemGestureRecognizer.swift
+Sleep/Features/SleepMode/StatusIcon/FocusMenuBarAnchorTracker.swift
+Sleep/Features/SleepMode/StatusIcon/FocusMenuBarDockController.swift
+Sleep/Features/SleepMode/StatusIcon/FocusMenuBarDockLayout.swift
+Sleep/Features/SleepMode/StatusIcon/FocusMenuBarDockView.swift
 Sleep/Features/SleepMode/StatusIcon/SleepModeIconFactory.swift
 Sleep/Features/SleepMode/StatusIcon/SleepModeIconGlyphExtractor.swift
 Sleep/Features/SleepMode/StatusIcon/SleepModeIconTimeline.swift
@@ -242,6 +249,7 @@ SleepTests/Platform/Settings/SleepScheduleStoreTests.swift
 SleepTests/Platform/SystemSleepPolicyStoreTests.swift
 SleepTests/SleepMode/Menu/SleepMenuControllerEventsTests.swift
 SleepTests/SleepMode/Menu/SleepMenuControllerTests.swift
+SleepTests/SleepMode/StatusIcon/FocusMenuBarDockLayoutTests.swift
 SleepTests/SleepMode/StatusIcon/SleepModeIconFactoryTests.swift
 SleepTests/SleepMode/StatusIcon/SleepModeIconTimelineTests.swift
 SleepTests/SleepMode/StatusIcon/SleepStatusIconPresenterTests.swift'
@@ -284,9 +292,9 @@ process_calls=$(rg -l --glob '*.swift' 'Process[[:space:]]*\(' Sleep || true)
 [ "$process_calls" = 'Sleep/Platform/SystemSleep/PMSetCommandExecutor.swift' ] ||
     fail "Process is permitted only in PMSetCommandExecutor.swift"
 
-pmset_path_calls=$(rg -l -F '/usr/bin/pmset' Sleep || true)
-expected_pmset_path_calls='Sleep/Platform/SystemSleep/PrivilegedPMSetAuthorization.c
-Sleep/Platform/SystemSleep/PMSetCommandExecutor.swift'
+pmset_path_calls=$(rg -l -F '/usr/bin/pmset' Sleep | LC_ALL=C sort || true)
+expected_pmset_path_calls='Sleep/Platform/SystemSleep/PMSetCommandExecutor.swift
+Sleep/Platform/SystemSleep/PrivilegedPMSetAuthorization.c'
 [ "$pmset_path_calls" = "$expected_pmset_path_calls" ] ||
     fail "pmset path is permitted only in the fixed executor and authorization wrapper"
 

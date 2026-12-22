@@ -14,22 +14,26 @@
 		133D098F878E30C57E1A4864 /* SleepScheduleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3EDCA04AB384A12935B72CB /* SleepScheduleTests.swift */; };
 		148B38AD0D03F135F6DCA0A6 /* FocusApplicationTargetStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F47A0544096352895857D652 /* FocusApplicationTargetStoreTests.swift */; };
 		1876E04CEA478A2BCC2B4A8F /* SleepAssertionControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FF4AF8992181B84488246E4 /* SleepAssertionControllerTests.swift */; };
+		200F04D0E939702DA78D3CB2 /* FocusMenuBarDockView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D53E2BEF2C4A452722F4C0CF /* FocusMenuBarDockView.swift */; };
 		277702564DE216E26E5753A9 /* AppKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 508F33BADD246BDC31435357 /* AppKit.framework */; };
 		27EC4638F631A2D696082585 /* SleepSettingsWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF8FFE789F61F15B6C02BB5F /* SleepSettingsWindowController.swift */; };
 		298354E57F5C3FF6DECFE545 /* FocusLowPowerModeCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1745C1536C86528074136401 /* FocusLowPowerModeCoordinatorTests.swift */; };
 		380E206856FB2A549FC7EEDE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = C44CBA4410A79C13F1A62948 /* AppDelegate.swift */; };
 		3A9736A0F415C763024A9886 /* SleepSettingsErrorPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7874BC747F873F29F4B0402C /* SleepSettingsErrorPresenter.swift */; };
+		3CBECF45A00DA2033B2180E3 /* FocusMenuBarDockLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2FA10D5BCAEB5D0332F638F /* FocusMenuBarDockLayout.swift */; };
 		43006DB07D9A5126761ABD93 /* AppIntents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E21F04A9133A3711C377ECC1 /* AppIntents.framework */; };
 		4574D06CF8532F2834E2960A /* ServiceManagement.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2332A6BACEB632CCD809FD70 /* ServiceManagement.framework */; };
 		47F0FBFCEE232367BCCF66F9 /* SleepStatusIconPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61FE1EAC52788B29B90F410E /* SleepStatusIconPresenter.swift */; };
 		4D107CC746FC174B84944450 /* PresetPillButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D6A4D0F23107279D52B87DF /* PresetPillButton.swift */; };
 		51E50F499E1917448642A3DF /* PrivilegedPMSetAuthorization.c in Sources */ = {isa = PBXBuildFile; fileRef = 4FB1249C6E2F6A1828A24ACD /* PrivilegedPMSetAuthorization.c */; };
+		5E48680143F30E04C46E64E0 /* FocusMenuBarDockLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5ED00FCF8F5F5B5B6FAB6D8D /* FocusMenuBarDockLayoutTests.swift */; };
 		647714B879EA22F1C8C997E9 /* SystemSleepPolicyStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17047D202508D88B393C44D9 /* SystemSleepPolicyStore.swift */; };
 		6657F11555186CFCB5911B83 /* SleepScheduleCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FAD6D83F80189A24F0EC949 /* SleepScheduleCoordinatorTests.swift */; };
 		66FDBA62476EDB0BE6678614 /* SleepMenuControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F53F5329097E6E9FD286BC5 /* SleepMenuControllerTests.swift */; };
 		67B275A7058CF9873C5BF9D2 /* IOKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AD2CEBB7C1166DC9F0623306 /* IOKit.framework */; };
 		67EA45CC327CBDCD9330E65B /* FocusLowPowerModeCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B4D379850313DB634323838 /* FocusLowPowerModeCoordinator.swift */; };
 		689E0754484466D364F2589B /* SleepModeIconTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A3C1D4F176A5342EC99DD2E /* SleepModeIconTimeline.swift */; };
+		6AA8125557F141B572249B65 /* FocusMenuBarDockController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3E8C6E71087FD5A72065686 /* FocusMenuBarDockController.swift */; };
 		6C4A82E37F72554DE24C2A9A /* FocusApplicationWorkspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3A6635EED6EA2A8B23C33A6 /* FocusApplicationWorkspace.swift */; };
 		6C8514916C38534E6ED37657 /* LoginItemController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A8CE3B3B2323DA3CF625FEE /* LoginItemController.swift */; };
 		6C8F325D490E6A358D29C80D /* SleepSettingsStrings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24D1774A6315309BC8132F13 /* SleepSettingsStrings.swift */; };
@@ -57,6 +61,7 @@
 		A5BD3A96FE1F97AF42FB174C /* FocusApplicationTargetStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F650B07965E5DC719B2B842 /* FocusApplicationTargetStore.swift */; };
 		A83E0CEDA17825FC7A57CE51 /* HourTimelineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4A1315657A32410180BCAE1 /* HourTimelineView.swift */; };
 		AA30C6A0839EB33F14359466 /* HourTimelineGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74893654CC5C86FDE0D7212D /* HourTimelineGeometry.swift */; };
+		AD108D607B2B0C09AE8BF3B8 /* FocusMenuBarAnchorTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07186812DEBF36DCE9B00246 /* FocusMenuBarAnchorTracker.swift */; };
 		AFC2FFA0B908F03B8E103739 /* SleepMenuSystemEventObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FA34E26FC25000DA8A57287 /* SleepMenuSystemEventObserver.swift */; };
 		B4A76A9A9FDF8BD7EA177564 /* SleepAssertionController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FAA5CF57CFB47BA451DC10C /* SleepAssertionController.swift */; };
 		B5632509B3FF2279ADF646BB /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 706BEDE38112A5D8BA67EF4B /* Localizable.xcstrings */; };
@@ -72,7 +77,6 @@
 		D8038861EE967B8B960C1E0B /* SleepStatusItemGestureRecognizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94121690C765D277FA8AB7A1 /* SleepStatusItemGestureRecognizer.swift */; };
 		E0B356B1E532833D9124EBB5 /* SleepStatusIconPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE0B33176F56EA6B7F646665 /* SleepStatusIconPresenterTests.swift */; };
 		E38F95F31359426EF2DEDC43 /* SleepModeIconGlyphExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0921D4302D5F48B2572F07E /* SleepModeIconGlyphExtractor.swift */; };
-		E5A60D6C85CFF7A29997AF29 /* FocusApplicationMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA29E7B97F7833A5AC51441E /* FocusApplicationMenu.swift */; };
 		E84935768043B48946BC9BDE /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDA3F4DFC649DBC56624D473 /* main.swift */; };
 		F06006AB72352EA71A2CD607 /* SystemSleepPolicyStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D06E165C54D0765905E87A5 /* SystemSleepPolicyStoreTests.swift */; };
 		F75253E7A302C1EA35D439FA /* PMSetOutputParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = D82A59909176F4CA576CB9E2 /* PMSetOutputParser.swift */; };
@@ -95,6 +99,7 @@
 /* Begin PBXFileReference section */
 		05774E2B78F164448E91B4A0 /* SleepPolicyControlling.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepPolicyControlling.swift; sourceTree = "<group>"; };
 		070F30C6F56EB8435AA76D8A /* PMSetCommandExecutor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PMSetCommandExecutor.swift; sourceTree = "<group>"; };
+		07186812DEBF36DCE9B00246 /* FocusMenuBarAnchorTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusMenuBarAnchorTracker.swift; sourceTree = "<group>"; };
 		0A8CE3B3B2323DA3CF625FEE /* LoginItemController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginItemController.swift; sourceTree = "<group>"; };
 		0B4D379850313DB634323838 /* FocusLowPowerModeCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusLowPowerModeCoordinator.swift; sourceTree = "<group>"; };
 		17047D202508D88B393C44D9 /* SystemSleepPolicyStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemSleepPolicyStore.swift; sourceTree = "<group>"; };
@@ -122,6 +127,7 @@
 		562F7BE89D1287927295D903 /* SleepScheduleSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepScheduleSettingsSection.swift; sourceTree = "<group>"; };
 		5D32FDE18FACACAE7ECABB06 /* SleepPolicyError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepPolicyError.swift; sourceTree = "<group>"; };
 		5D3445435EB43C2261582D59 /* SleepLoginItemSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepLoginItemSettingsSection.swift; sourceTree = "<group>"; };
+		5ED00FCF8F5F5B5B6FAB6D8D /* FocusMenuBarDockLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusMenuBarDockLayoutTests.swift; sourceTree = "<group>"; };
 		5ED11692CA584132340DC7C9 /* SleepScheduleStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepScheduleStore.swift; sourceTree = "<group>"; };
 		5FF4AF8992181B84488246E4 /* SleepAssertionControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepAssertionControllerTests.swift; sourceTree = "<group>"; };
 		61FE1EAC52788B29B90F410E /* SleepStatusIconPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepStatusIconPresenter.swift; sourceTree = "<group>"; };
@@ -139,12 +145,12 @@
 		94121690C765D277FA8AB7A1 /* SleepStatusItemGestureRecognizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepStatusItemGestureRecognizer.swift; sourceTree = "<group>"; };
 		9E5B5C3EC9AD2380CA6633FC /* SleepSchedule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepSchedule.swift; sourceTree = "<group>"; };
 		A0921D4302D5F48B2572F07E /* SleepModeIconGlyphExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepModeIconGlyphExtractor.swift; sourceTree = "<group>"; };
+		A3E8C6E71087FD5A72065686 /* FocusMenuBarDockController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusMenuBarDockController.swift; sourceTree = "<group>"; };
 		ACF272F13EAF4A82552B4074 /* SleepMenuControllerEventsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepMenuControllerEventsTests.swift; sourceTree = "<group>"; };
 		AD2CEBB7C1166DC9F0623306 /* IOKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = IOKit.framework; path = System/Library/Frameworks/IOKit.framework; sourceTree = SDKROOT; };
 		B3A6635EED6EA2A8B23C33A6 /* FocusApplicationWorkspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusApplicationWorkspace.swift; sourceTree = "<group>"; };
 		B7B060DFAE4F0CF319ED266C /* SleepTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SleepTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B9785C8E198F762C9CAED607 /* FocusApplicationSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusApplicationSettingsSection.swift; sourceTree = "<group>"; };
-		BA29E7B97F7833A5AC51441E /* FocusApplicationMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusApplicationMenu.swift; sourceTree = "<group>"; };
 		BB8A026EFABB9D5E6BA609FC /* SleepModeIconTimelineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepModeIconTimelineTests.swift; sourceTree = "<group>"; };
 		BD52ACCDD9DF3BB6F7B5E509 /* SleepModeStrings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepModeStrings.swift; sourceTree = "<group>"; };
 		BF9FA2F297665939FCAFD9C9 /* SleepModeIconFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepModeIconFactory.swift; sourceTree = "<group>"; };
@@ -152,7 +158,9 @@
 		C439D6203D207ED6E446FEAD /* SleepMenuController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepMenuController.swift; sourceTree = "<group>"; };
 		C44CBA4410A79C13F1A62948 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		C837FC77043E869FA0F1B9C8 /* FocusEnergySettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusEnergySettingsStore.swift; sourceTree = "<group>"; };
+		D2FA10D5BCAEB5D0332F638F /* FocusMenuBarDockLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusMenuBarDockLayout.swift; sourceTree = "<group>"; };
 		D535C60EDCC70AAE62AD56E1 /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
+		D53E2BEF2C4A452722F4C0CF /* FocusMenuBarDockView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusMenuBarDockView.swift; sourceTree = "<group>"; };
 		D82A59909176F4CA576CB9E2 /* PMSetOutputParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PMSetOutputParser.swift; sourceTree = "<group>"; };
 		D93AC1531312D09513C8D545 /* SleepPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepPolicy.swift; sourceTree = "<group>"; };
 		DDA3F4DFC649DBC56624D473 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
@@ -199,7 +207,6 @@
 			isa = PBXGroup;
 			children = (
 				38188C5DEAA97065554B792B /* DopplerFocusApplicationProvider.swift */,
-				BA29E7B97F7833A5AC51441E /* FocusApplicationMenu.swift */,
 				B3A6635EED6EA2A8B23C33A6 /* FocusApplicationWorkspace.swift */,
 				0B4D379850313DB634323838 /* FocusLowPowerModeCoordinator.swift */,
 				F2DBE333ED2B1A25676B3D59 /* FocusPowerMonitor.swift */,
@@ -211,6 +218,10 @@
 		1050C994E804C579842FFD00 /* StatusIcon */ = {
 			isa = PBXGroup;
 			children = (
+				07186812DEBF36DCE9B00246 /* FocusMenuBarAnchorTracker.swift */,
+				A3E8C6E71087FD5A72065686 /* FocusMenuBarDockController.swift */,
+				D2FA10D5BCAEB5D0332F638F /* FocusMenuBarDockLayout.swift */,
+				D53E2BEF2C4A452722F4C0CF /* FocusMenuBarDockView.swift */,
 				BF9FA2F297665939FCAFD9C9 /* SleepModeIconFactory.swift */,
 				A0921D4302D5F48B2572F07E /* SleepModeIconGlyphExtractor.swift */,
 				4A3C1D4F176A5342EC99DD2E /* SleepModeIconTimeline.swift */,
@@ -466,6 +477,7 @@
 		F4AC99AFB600F11086B22572 /* StatusIcon */ = {
 			isa = PBXGroup;
 			children = (
+				5ED00FCF8F5F5B5B6FAB6D8D /* FocusMenuBarDockLayoutTests.swift */,
 				1A3ECCDEF3C42B1187E7DE4D /* SleepModeIconFactoryTests.swift */,
 				BB8A026EFABB9D5E6BA609FC /* SleepModeIconTimelineTests.swift */,
 				DE0B33176F56EA6B7F646665 /* SleepStatusIconPresenterTests.swift */,
@@ -597,12 +609,15 @@
 			files = (
 				380E206856FB2A549FC7EEDE /* AppDelegate.swift in Sources */,
 				0A392D71B6D07B5C31148021 /* DopplerFocusApplicationProvider.swift in Sources */,
-				E5A60D6C85CFF7A29997AF29 /* FocusApplicationMenu.swift in Sources */,
 				BD9B848A03812C52C4BFEED3 /* FocusApplicationSettingsSection.swift in Sources */,
 				A5BD3A96FE1F97AF42FB174C /* FocusApplicationTargetStore.swift in Sources */,
 				6C4A82E37F72554DE24C2A9A /* FocusApplicationWorkspace.swift in Sources */,
 				A35416BBA37F233D266E80D0 /* FocusEnergySettingsStore.swift in Sources */,
 				67EA45CC327CBDCD9330E65B /* FocusLowPowerModeCoordinator.swift in Sources */,
+				AD108D607B2B0C09AE8BF3B8 /* FocusMenuBarAnchorTracker.swift in Sources */,
+				6AA8125557F141B572249B65 /* FocusMenuBarDockController.swift in Sources */,
+				3CBECF45A00DA2033B2180E3 /* FocusMenuBarDockLayout.swift in Sources */,
+				200F04D0E939702DA78D3CB2 /* FocusMenuBarDockView.swift in Sources */,
 				CDCF2C350FC5FA0634BE58AB /* FocusPowerMonitor.swift in Sources */,
 				A4E86E2BB7D0E96FBCE24DC4 /* FocusSessionController.swift in Sources */,
 				08896DAF173B0ACB845B37E5 /* HourAccessibilityElement.swift in Sources */,
@@ -654,6 +669,7 @@
 				148B38AD0D03F135F6DCA0A6 /* FocusApplicationTargetStoreTests.swift in Sources */,
 				948A846FC4D37F222CEC5831 /* FocusEnergySettingsStoreTests.swift in Sources */,
 				298354E57F5C3FF6DECFE545 /* FocusLowPowerModeCoordinatorTests.swift in Sources */,
+				5E48680143F30E04C46E64E0 /* FocusMenuBarDockLayoutTests.swift in Sources */,
 				B94C2B2B1D54A6E79A93D200 /* FocusSessionControllerTests.swift in Sources */,
 				1876E04CEA478A2BCC2B4A8F /* SleepAssertionControllerTests.swift in Sources */,
 				CE5BCEA1E453843466ECF6BC /* SleepMenuControllerEventsTests.swift in Sources */,

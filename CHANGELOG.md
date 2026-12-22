@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Added
+- **System Focus icon docking**: Sleep tracks `com.apple.menuextra.focusmode` via `com.apple.MenuBarAgent` (with `ControlCenter` fallback), hides its standalone icon once docked, shows no badge while normal system sleep is enabled, and renders a tiny sun badge in the top-right hollow of the Focus crescent moon when sleep is disabled.
+- **Scroll-to-toggle over Focus**: Vertical scrolling anywhere over the Focus icon toggles sleep mode once per gesture (momentum ignored), keeping the badge aligned across menu-bar overflow (`>>`) and notched displays without popping back a ghost standalone icon.
+- **Unit tests**: Added `FocusMenuBarDockLayoutTests` covering badge visibility, coordinate conversion, notch/offscreen rejection, and anti-ghost docking behavior.
+
+### Changed
+- **Direct menu**: Left-clicking the sun badge (or fallback icon) now opens **Focus application** and **Daily Schedule** directly. Right-click / Control-click opens **Start at login** and **Quit Sleep**.
+- **Daily Schedule polish**: Consolidated expanded/collapsed state handling into a shared helper, switched wrapper resizing to `setFrameSize` + `needsDisplay`, and surfaced schedule save errors with rollback instead of silently ignoring them.
+- **CI & install scripts**: Switched `scripts/run_ci.sh` hosted tests to `-parallel-testing-enabled NO` to respect `LSMultipleInstancesProhibited = true` (keeping parallel `-jobs` compilation), and added the `~/.local/share/doppler/agent-bin/agent-trash` fallback in `scripts/install_local.sh`.
+
+### Removed
+- **Legacy main menu**: Removed `Turn on sleep`, `Turn off sleep`, `Focus Application >` (`FocusApplicationMenu.swift`), and `Sleep Settings…`.
+- **Hide other apps option**: Removed the toggle from `Focus application` and defaulted `hidesOtherApplications` to `false` (and cleared it at launch) so apps are never hidden silently.
+
+---
+
 ## [2.9.6] - 2026-12-21
 
 - Click the moon to open the menu. Scroll in either direction to toggle once per gesture.

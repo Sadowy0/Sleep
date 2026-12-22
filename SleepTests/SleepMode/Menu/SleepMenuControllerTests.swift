@@ -5,56 +5,70 @@ import XCTest
 
 @MainActor
 final class SleepMenuControllerTests: XCTestCase {
-    func testInitialMenuShowsTurnOffSleepWhenSystemSleepIsEnabled() {
+    func testLeftClickOpensSettingsMenuDirectlyWithoutLegacyMainItems() {
         let statusItem = makeStatusItem()
         defer { NSStatusBar.system.removeStatusItem(statusItem) }
 
         let sleepController = SleepPolicyControllerSpy(currentPolicy: .allowSystemSleep)
         let presenter = SleepStatusPresenterSpy()
+        var populateCount = 0
         let controller = SleepMenuController(
             statusItem: statusItem,
             sleepController: sleepController,
+            populateSettingsMenu: { menu in
+                populateCount += 1
+                menu.addItem(NSMenuItem(title: SleepSettingsStrings.focusApplicationTitle, action: nil, keyEquivalent: ""))
+                menu.addItem(.separator())
+                menu.addItem(NSMenuItem(title: SleepSettingsStrings.scheduleTitle, action: nil, keyEquivalent: ""))
+            },
             iconPresenter: presenter,
             failureAlertPresenter: { _, _ in }
         )
 
         XCTAssertNil(statusItem.menu)
-        XCTAssertEqual(controller.mainMenuItems.first?.title, SleepModeStrings.turnOffSleep)
-        XCTAssertEqual(controller.mainMenuItems.first?.state, .off)
+        let items = controller.settingsMenuItems
+        XCTAssertEqual(populateCount, 1)
+        XCTAssertEqual(items.count, 3)
+        XCTAssertEqual(items[0].title, SleepSettingsStrings.focusApplicationTitle)
+        XCTAssertTrue(items[1].isSeparatorItem)
+        XCTAssertEqual(items[2].title, SleepSettingsStrings.scheduleTitle)
+        XCTAssertFalse(items.contains { $0.title == SleepModeStrings.turnOnSleep })
+        XCTAssertFalse(items.contains { $0.title == SleepModeStrings.turnOffSleep })
+        XCTAssertFalse(items.contains { $0.title == SleepModeStrings.settings })
+        XCTAssertFalse(items.contains { $0.title == SleepModeStrings.focusApplication })
         XCTAssertEqual(presenter.lastDisplay?.policy, .allowSystemSleep)
         XCTAssertFalse(presenter.lastDisplay?.animate ?? true)
     }
 
-    func testMenuShowsSettingsUnderSeparatorAndOpensSettings() {
+    func testSettingsMenuCallsShowSettingsAndPopulatesDirectMenu() {
         let statusItem = makeStatusItem()
         defer { NSStatusBar.system.removeStatusItem(statusItem) }
 
-        var settingsOpenRequests = 0
+        var showSettingsCalls = 0
+        let sleepController = SleepPolicyControllerSpy(currentPolicy: .allowSystemSleep)
         let controller = SleepMenuController(
             statusItem: statusItem,
-            sleepController: SleepPolicyControllerSpy(currentPolicy: .allowSystemSleep),
+            sleepController: sleepController,
+            populateSettingsMenu: { menu in
+                menu.addItem(NSMenuItem(title: SleepSettingsStrings.scheduleTitle, action: nil, keyEquivalent: ""))
+            },
             iconPresenter: SleepStatusPresenterSpy(),
-            showSettings: { settingsOpenRequests += 1 },
+            showSettings: { showSettingsCalls += 1 },
             failureAlertPresenter: { _, _ in }
         )
 
-        let items = controller.mainMenuItems
-        XCTAssertEqual(items.count, 4)
-        XCTAssertEqual(items[0].title, SleepModeStrings.turnOffSleep)
-        XCTAssertEqual(items[0].state, .off)
-        XCTAssertTrue(items[1].isSeparatorItem)
-        XCTAssertEqual(items[2].title, SleepModeStrings.focusApplication)
-        XCTAssertEqual(items[2].submenu?.items.first?.title, SleepModeStrings.focusDopplerApplications)
-        XCTAssertEqual(items[3].title, SleepModeStrings.settings)
-        XCTAssertEqual(items[3].state, .off)
-        XCTAssertFalse(items.contains { $0.title == "Quit" })
-
-        guard let target = items[3].target as? NSObject,
-              let action = items[3].action else {
-            return XCTFail("Expected settings item to have target and action")
+        let menu = controller.settingsMenuItems.first?.menu
+        let close: @MainActor () -> Void = {
+            menu?.cancelTracking()
         }
-        target.perform(action, with: items[3])
-        XCTAssertEqual(settingsOpenRequests, 1)
+        let timer = Timer(timeInterval: 0.05, repeats: false) { _ in
+            MainActor.assumeIsolated { close() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        controller.statusItemActivated(nil)
+
+        XCTAssertEqual(showSettingsCalls, 1)
+        XCTAssertTrue(sleepController.setRequests.isEmpty)
         withExtendedLifetime(controller) {}
     }
 
@@ -117,8 +131,6 @@ final class SleepMenuControllerTests: XCTestCase {
 
         XCTAssertEqual(sleepController.setRequests, [.preventSystemSleep])
         XCTAssertEqual(sleepController.currentPolicyValue, .preventSystemSleep)
-        XCTAssertEqual(controller.mainMenuItems.first?.title, SleepModeStrings.turnOnSleep)
-        XCTAssertEqual(controller.mainMenuItems.first?.state, .off)
         XCTAssertEqual(presenter.lastDisplay?.policy, .preventSystemSleep)
         XCTAssertTrue(presenter.lastDisplay?.animate ?? false)
     }
@@ -141,7 +153,6 @@ final class SleepMenuControllerTests: XCTestCase {
             object: SleepPolicy.preventSystemSleep
         )
 
-        XCTAssertEqual(controller.mainMenuItems.first?.title, SleepModeStrings.turnOnSleep)
         XCTAssertEqual(presenter.lastDisplay?.policy, .preventSystemSleep)
         XCTAssertTrue(presenter.lastDisplay?.animate ?? false)
         withExtendedLifetime(controller) {}
@@ -180,7 +191,6 @@ final class SleepMenuControllerTests: XCTestCase {
 
         XCTAssertEqual(sleepController.currentPolicyValue, .allowSystemSleep)
         XCTAssertEqual(sleepController.setRequests, [.preventSystemSleep])
-        XCTAssertEqual(controller.mainMenuItems.first?.title, SleepModeStrings.turnOffSleep)
         XCTAssertEqual(presenter.lastDisplay?.policy, .allowSystemSleep)
         XCTAssertFalse(presenter.lastDisplay?.animate ?? true)
         XCTAssertEqual(alerts.count, 1)
@@ -204,27 +214,7 @@ final class SleepMenuControllerTests: XCTestCase {
 
         controller.performPrimaryAction()
 
-        XCTAssertEqual(controller.mainMenuItems.first?.title, SleepModeStrings.turnOffSleep)
         XCTAssertTrue(alerts.isEmpty)
-    }
-
-    func testPrimaryMenuItemHasOnlyTwoTitlesEver() {
-        let statusItem = makeStatusItem()
-        defer { NSStatusBar.system.removeStatusItem(statusItem) }
-
-        let sleepController = SleepPolicyControllerSpy(currentPolicy: .allowSystemSleep)
-        let controller = SleepMenuController(
-            statusItem: statusItem,
-            sleepController: sleepController,
-            iconPresenter: SleepStatusPresenterSpy(),
-            failureAlertPresenter: { _, _ in }
-        )
-
-        let allowedTitles = [SleepModeStrings.turnOffSleep, SleepModeStrings.turnOnSleep]
-        XCTAssertTrue(allowedTitles.contains(controller.mainMenuItems.first?.title ?? ""))
-
-        controller.performPrimaryAction()
-        XCTAssertTrue(allowedTitles.contains(controller.mainMenuItems.first?.title ?? ""))
     }
 
     func testOpeningMenuReadsCurrentPolicyWithoutWritingIt() {
@@ -246,7 +236,7 @@ final class SleepMenuControllerTests: XCTestCase {
         XCTAssertTrue(sleepController.setRequests.isEmpty)
     }
 
-    func testStatusItemClickOpensMenuWithoutWriting() {
+    func testStatusItemClickOpensSettingsMenuWithoutWriting() {
         let statusItem = makeStatusItem()
         defer { NSStatusBar.system.removeStatusItem(statusItem) }
 
@@ -255,11 +245,14 @@ final class SleepMenuControllerTests: XCTestCase {
         let controller = SleepMenuController(
             statusItem: statusItem,
             sleepController: sleepController,
+            populateSettingsMenu: { menu in
+                menu.addItem(NSMenuItem(title: SleepSettingsStrings.focusApplicationTitle, action: nil, keyEquivalent: ""))
+            },
             iconPresenter: presenter,
             failureAlertPresenter: { _, _ in }
         )
 
-        let menu = controller.mainMenuItems.first?.menu
+        let menu = controller.settingsMenuItems.first?.menu
         var opened = false
         let close: @MainActor () -> Void = {
             opened = statusItem.button?.isHighlighted == true

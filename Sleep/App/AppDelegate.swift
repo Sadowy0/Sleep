@@ -21,7 +21,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let loginItemController = LoginItemController()
     private var workspaceObservers: [NSObjectProtocol] = []
     private var sleepPolicyObserver: NSObjectProtocol?
-    private let dopplerFocusProvider = DopplerFocusApplicationProvider()
 
     private static var isRunningUnitTests: Bool {
         ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
@@ -73,6 +72,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.updateFocusLowPowerMode()
         }
         self.focusSessionController = focusSessionController
+        let dockController = Self.isRunningUnitTests ? nil : FocusMenuBarDockController()
+        focusEnergySettings.hidesOtherApplications = false
         menuController = SleepMenuController(
             statusItem: item,
             sleepController: sleepPolicyController,
@@ -80,17 +81,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.settingsWindowController?.populateMenu(menu)
             },
             // The menu population below reloads settings exactly once, after
-            // the context menu has closed. Doing it here as well caused a
-            // duplicate NSWorkspace scan before the settings menu appeared.
+            // the previous menu has closed.
             showSettings: {},
             loginItemManager: loginItemController,
-            onStartDopplerFocus: { [weak self] in self?.startDopplerFocus() },
-            onStopFocus: { [weak self] in self?.stopFocus() },
-            isDopplerFocusSelected: { [weak self] in
-                guard self?.focusSessionController?.isActive == true else { return false }
-                return self?.focusApplicationStore.selectedTarget?.isDopplerFocusTarget == true
-            },
-            hasFocusTarget: { [weak self] in self?.focusApplicationStore.selectedTarget != nil },
+            dockController: dockController,
             onManualPolicyChange: { policy in
                 scheduleStore.saveManualPolicy(policy)
             }
@@ -100,15 +94,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             loginItemManager: loginItemController,
             permissionManager: SystemSleepPermissionController(),
             focusApplicationStore: focusApplicationStore,
-            focusEnergySettings: focusEnergySettings,
             onFocusApplicationChange: { [weak self] target in
                 self?.focusSleepAssertionController.setFocusApplication(target)
                 self?.focusSessionController?.selectedTargetDidChange(target)
             }
         )
-        settingsWindowController?.onFocusEnergySettingsChange = { [weak self] in
-            self?.focusSessionController?.energySettingsDidChange()
-        }
         observeFocusSessionEvents()
         if !Self.isRunningUnitTests {
             sleepPolicyController.currentPolicy { result in
@@ -195,33 +185,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             })
         }
-    }
-
-    private func startDopplerFocus() {
-        dopplerFocusProvider.loadTarget { [weak self] result in
-            guard let self else { return }
-            switch result {
-            case .failure(.unavailable):
-                presentFocusError(SleepModeStrings.focusDopplerUnavailable)
-            case .failure(.noApplications):
-                presentFocusError(SleepModeStrings.focusDopplerNoApplications)
-            case .success(let target):
-                guard focusSessionController?.hasRunningApplication(matching: target) == true else {
-                    presentFocusError(SleepModeStrings.focusDopplerNotRunning)
-                    return
-                }
-
-                focusApplicationStore.selectedTarget = target
-                focusSleepAssertionController.setFocusApplication(target)
-                focusSessionController?.selectedTargetDidChange(target)
-            }
-        }
-    }
-
-    private func stopFocus() {
-        focusApplicationStore.selectedTarget = nil
-        focusSleepAssertionController.setFocusApplication(nil)
-        focusSessionController?.synchronize(with: .allowSystemSleep)
     }
 
     private func updateFocusLowPowerMode() {
