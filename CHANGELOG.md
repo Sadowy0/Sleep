@@ -10,13 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- **System Focus icon docking**: Sleep tracks `com.apple.menuextra.focusmode` via `com.apple.MenuBarAgent` (with `ControlCenter` fallback), hides its standalone icon once docked, shows no badge while normal system sleep is enabled, and renders a tiny sun badge in the top-right hollow of the Focus crescent moon when sleep is disabled.
-- **Scroll-to-toggle over Focus**: Vertical scrolling anywhere over the Focus icon toggles sleep mode once per gesture (momentum ignored), keeping the badge aligned across menu-bar overflow (`>>`) and notched displays without popping back a ghost standalone icon.
-- **Unit tests**: Added `FocusMenuBarDockLayoutTests` covering badge visibility, coordinate conversion, notch/offscreen rejection, and anti-ghost docking behavior.
+- **System Focus icon docking**: Sleep tracks `com.apple.menuextra.focusmode` via `com.apple.MenuBarAgent` (with `ControlCenter` fallback), hides its standalone icon once docked, shows no badge while normal system sleep is enabled, and animates a tiny non-touching sun badge clockwise into the top-right hollow of the Focus crescent moon when sleep is disabled (pre-rendered 25-frame template animation, Reduce Motion aware, zero idle CPU).
+- **Scroll/swipe-to-toggle over Focus**: Vertical or horizontal scrolling/swiping over the Focus icon band toggles sleep mode once per gesture (momentum ignored), keeping the badge aligned across menu-bar overflow (`>>`) and notched displays without popping back a ghost standalone icon.
+- **Stable local signing**: `scripts/install_local.sh` deterministically selects an `Apple Development` certificate (ad-hoc fallback) and unregisters `Debug`/`Release` build copies from LaunchServices so Accessibility permission persists across rebuilds.
+- **Unit tests**: Added `FocusMenuBarDockLayoutTests` covering badge visibility, animated badge frame endpoints, coordinate conversion, notch/offscreen rejection, and anti-ghost docking behavior.
 
 ### Changed
-- **Direct menu**: Left-clicking the sun badge (or fallback icon) now opens **Focus application** and **Daily Schedule** directly. Right-click / Control-click opens **Start at login** and **Quit Sleep**.
-- **Daily Schedule polish**: Consolidated expanded/collapsed state handling into a shared helper, switched wrapper resizing to `setFrameSize` + `needsDisplay`, and surfaced schedule save errors with rollback instead of silently ignoring them.
+- **Direct menu**: Left-clicking the sun badge (or fallback icon) opens **Focus application** (symmetrical upright icon row with blue accent strictly on the selected app — fixed flipped `NSButton` icon rendering) and **Daily Schedule** directly. Right-click / Control-click opens **Start at login** and **Quit Sleep**.
+- **Daily Schedule polish**: Preserved the 24-hour bar chart and redesigned presets below it into rounded native segmented capsules (`1h–8h` and `Night–Clear`) with hairline separator, subtle secondary caption, active-preset accent highlighting, error rollback, and clean expanded/collapsed state handling.
 - **CI & install scripts**: Switched `scripts/run_ci.sh` hosted tests to `-parallel-testing-enabled NO` to respect `LSMultipleInstancesProhibited = true` (keeping parallel `-jobs` compilation), and added the `~/.local/share/doppler/agent-bin/agent-trash` fallback in `scripts/install_local.sh`.
 
 ### Removed

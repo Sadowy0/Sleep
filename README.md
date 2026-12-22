@@ -8,10 +8,10 @@ Sleep is a **free, open-source** (MIT) native macOS menu-bar utility for control
 
 Instead of sitting next to your other icons permanently, **Sleep docks directly onto the macOS system Focus crescent moon** (with a graceful standalone menu-bar icon fallback whenever Accessibility permission is not yet enabled):
 
-- **Scroll vertically over the Focus icon** (in either direction) to toggle system sleep once per gesture. Trackpad momentum is ignored; wheel ticks within 250 ms count as one gesture.
+- **Scroll or swipe over the Focus icon** (vertically or horizontally) to toggle system sleep once per gesture. Trackpad momentum is ignored; wheel ticks within 250 ms count as one gesture.
 - **System sleep ON (normal):** no Sleep badge is drawn — you see only the clean macOS Focus moon.
-- **System sleep OFF (Mac stays awake):** a tiny sun badge appears inside the top-right hollow of the Focus crescent moon.
-- **Left-click the sun badge** (or fallback status icon) to open the **direct menu** with **Focus application** and **Daily Schedule** — no extra intermediate menu, no `Turn on sleep` item, and no `Hide other apps` clutter.
+- **System sleep OFF (Mac stays awake):** a tiny non-touching sun badge animates clockwise into the top-right hollow of the Focus crescent moon (`0.40 s` draw-in / `0.22 s` retract, respecting Reduce Motion, zero idle CPU).
+- **Left-click the sun badge** (or fallback status icon) to open the **direct menu** with **Focus application** (symmetrical upright icon row, blue accent on the selected app only) and **Daily Schedule** — no extra intermediate menu, no `Turn on sleep` item, and no `Hide other apps` clutter.
 - **Right-click / Control-click** opens the compact context menu (**Start at login** and **Quit Sleep**).
 
 | Direct menu (compact) | Daily Schedule expanded | Focus dock & context menu |
@@ -29,8 +29,7 @@ Instead of sitting next to your other icons permanently, **Sleep docks directly 
 - **Daily Schedule**:
   - Interactive 24-hour bar timeline: click or drag to toggle hours between **ON** (blue, normal sleep allowed) and **OFF** (dimmed, Mac kept awake).
   - Includes an instant `XX:00` hover badge, an **ON / OFF** legend, current-hour indicator dot, and full keyboard navigation (`Arrow keys`, `Shift + Arrows`, `Space / Return`).
-  - **Quick duration presets (`1h`, `2h`, `3h`, `6h`, `8h`)** disable sleep for the next N hours from now (wrapping past midnight).
-  - **Named templates:** **Night** (awake 23:00–07:00), **Day** (awake 08:00–20:00), **Work** (awake 09:00–17:00), **Home** (awake 17:00–23:00), and **Clear** (normal sleep all 24 hours).
+  - **Quick duration presets (`1h`, `2h`, `3h`, `6h`, `8h`)** and **named templates (`Night`, `Day`, `Work`, `Home`, `Clear`)** presented in rounded native segmented capsules with active-preset accent highlighting (duration wraps past midnight; `Clear` dims when all 24 hours are already on).
   - Collapses cleanly when toggled off and reverts state with an alert if saving fails.
 - **Apple Shortcuts & Siri**:
   - Native `AppIntents` (`ToggleSleepModeIntent`, `SetSleepModeIntent`, `GetSleepStatusIntent`) and Siri phrases via `AppShortcutsProvider`.
@@ -56,7 +55,7 @@ git clone https://github.com/Sadowy0/Sleep.git
 cd Sleep
 ```
 
-2. Build, ad-hoc sign, install to `/Applications/Sleep.app`, and launch it:
+2. Build, sign (using your local `Apple Development` certificate if available, ad-hoc fallback), install to `/Applications/Sleep.app`, and launch it:
 
 ```sh
 ./scripts/install_local.sh
@@ -64,8 +63,8 @@ cd Sleep
 
 3. **Enable Focus-icon docking (one-time):**
    - Open **System Settings → Privacy & Security → Accessibility** and enable **Sleep** (`/Applications/Sleep.app`).
-   - This lets Sleep read the position of the system Focus moon and attach the tiny sun badge and scroll toggle to it. Without Accessibility access, Sleep still works normally using its fallback standalone menu-bar icon.
-   - *Note:* Because local builds use ad-hoc signing (`CODE_SIGN_IDENTITY=-`), macOS may ask you to re-toggle the Accessibility checkbox after rebuilding `/Applications/Sleep.app`.
+   - This lets Sleep read the position of the system Focus moon and attach the tiny animated sun badge and scroll/swipe toggle to it. Without Accessibility access, Sleep still works normally using its fallback standalone menu-bar icon.
+   - *Note:* `scripts/install_local.sh` picks a deterministic `Apple Development` certificate and unregisters `Debug`/`Release` build copies from LaunchServices so macOS preserves Accessibility permission across rebuilds (ad-hoc fallback may ask you to re-toggle it).
 
 4. **First sleep toggle (one-time):**
    - Scroll over the Focus icon (or fallback icon). macOS asks for your administrator password once to install the narrowly scoped sudoers rule; subsequent toggles and schedule transitions run silently.
