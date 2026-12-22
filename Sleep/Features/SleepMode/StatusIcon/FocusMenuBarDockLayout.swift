@@ -123,8 +123,8 @@ enum FocusMenuBarDockLayout {
         )
     }
 
-    /// Slightly padded vertical/horizontal scroll hit zone over the Focus icon.
+    /// Full menu-bar band scroll/swipe hit zone over the Focus icon.
     static func scrollHitRect(for focusSlotRect: CGRect) -> CGRect {
-        focusSlotRect.insetBy(dx: -2, dy: -4)
+        focusSlotRect.insetBy(dx: -3, dy: -8)
     }
 }

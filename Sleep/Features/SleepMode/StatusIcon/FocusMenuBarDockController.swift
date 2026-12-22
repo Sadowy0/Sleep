@@ -31,7 +31,7 @@ final class FocusMenuBarDockController {
     nonisolated(unsafe) private var workspaceObservers: [NSObjectProtocol] = []
     nonisolated(unsafe) private var screenObserver: NSObjectProtocol?
     nonisolated(unsafe) private var appearanceObserver: NSObjectProtocol?
-    private var scrollRecognizer = SleepStatusItemScrollRecognizer()
+    private var scrollRecognizer = SleepStatusItemScrollRecognizer(activationDistance: 10)
     private var probeInFlight = false
     private var missingAnchorTicks = 0
     private var didPromptForAccessibility = false
@@ -182,9 +182,11 @@ final class FocusMenuBarDockController {
             scrollRecognizer.reset()
             return
         }
-        let vertical = abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX)
+        let dominantDelta = abs(event.scrollingDeltaY) >= abs(event.scrollingDeltaX)
+            ? event.scrollingDeltaY
+            : event.scrollingDeltaX
         guard scrollRecognizer.handle(
-            verticalDelta: vertical ? event.scrollingDeltaY : 0,
+            verticalDelta: dominantDelta,
             time: event.timestamp,
             phase: event.phase,
             precise: event.hasPreciseScrollingDeltas,
