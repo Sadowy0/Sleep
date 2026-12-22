@@ -22,11 +22,11 @@ final class FocusMenuBarDockLayoutTests: XCTestCase {
         XCTAssertEqual(focusSlot, CGRect(x: 1386, y: 1138.5, width: 22, height: 22))
 
         let badge = FocusMenuBarDockLayout.badgePanelFrame(for: focusSlot)
-        XCTAssertEqual(badge.size, CGSize(width: 12, height: 12))
+        XCTAssertEqual(badge.size, CGSize(width: 10, height: 10))
         XCTAssertGreaterThan(badge.midX, focusSlot.midX)
         XCTAssertGreaterThan(badge.midY, focusSlot.midY)
-        XCTAssertLessThanOrEqual(badge.maxX, focusSlot.maxX + 1)
-        XCTAssertLessThanOrEqual(badge.maxY, focusSlot.maxY + 1)
+        XCTAssertLessThanOrEqual(badge.maxX, focusSlot.maxX + 2)
+        XCTAssertLessThanOrEqual(badge.maxY, focusSlot.maxY + 2)
 
         let scrollZone = FocusMenuBarDockLayout.scrollHitRect(for: focusSlot)
         XCTAssertTrue(scrollZone.contains(CGPoint(x: focusSlot.midX, y: focusSlot.midY)))

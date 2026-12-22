@@ -9,8 +9,8 @@ enum FocusMenuBarDockLayout {
         case restoreStandalone
     }
 
-    static let badgePanelSize = CGSize(width: 12, height: 12)
-    static let badgeOffsetFromFocusCenter = CGPoint(x: 5.5, y: 4.7)
+    static let badgePanelSize = CGSize(width: 10, height: 10)
+    static let badgeOffsetFromFocusCenter = CGPoint(x: 7.0, y: 5.6)
 
     static func shouldShowBadge(for policy: SleepPolicy?) -> Bool {
         policy == .preventSystemSleep

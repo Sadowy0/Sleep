@@ -126,9 +126,9 @@ final class FocusMenuBarBadgeView: NSView {
         let size = FocusMenuBarDockLayout.badgePanelSize
         let image = NSImage(size: size, flipped: false) { rect in
             let center = NSPoint(x: rect.midX, y: rect.midY)
-            let discRadius: CGFloat = 2.1
-            let rayInner: CGFloat = 3.05
-            let rayOuter: CGFloat = 4.3
+            let discRadius: CGFloat = 1.6
+            let rayInner: CGFloat = 2.4
+            let rayOuter: CGFloat = 3.3
             NSColor.black.setFill()
             NSBezierPath(
                 ovalIn: NSRect(
@@ -142,7 +142,7 @@ final class FocusMenuBarBadgeView: NSView {
             for index in 0..<8 {
                 let angle = CGFloat(index) * (.pi / 4.0) - (.pi / 2.0)
                 let path = NSBezierPath()
-                path.lineWidth = 0.92
+                path.lineWidth = 0.78
                 path.lineCapStyle = .round
                 path.move(to: NSPoint(
                     x: center.x + cos(angle) * rayInner,

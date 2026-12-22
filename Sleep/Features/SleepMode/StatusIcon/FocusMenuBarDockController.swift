@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import Foundation
 import OSLog
 import QuartzCore
@@ -33,6 +34,7 @@ final class FocusMenuBarDockController {
     private var scrollRecognizer = SleepStatusItemScrollRecognizer()
     private var probeInFlight = false
     private var missingAnchorTicks = 0
+    private var didPromptForAccessibility = false
     private var lastLoggedState: String?
     private let logger = Logger(subsystem: "io.github.sadowy0.sleep", category: "FocusDock")
 
@@ -42,9 +44,29 @@ final class FocusMenuBarDockController {
     private static let revealFadeDuration: TimeInterval = 0.16
     private static let restoreAfterMissingTicks = 55
 
+    var isAccessibilityTrusted: Bool { AXIsProcessTrusted() }
+
+    func promptForAccessibilityIfNeeded(force: Bool = false) {
+        guard !AXIsProcessTrusted() else { return }
+        guard force || !didPromptForAccessibility else { return }
+        didPromptForAccessibility = true
+        let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
+        _ = AXIsProcessTrustedWithOptions(options)
+    }
+
+    func openAccessibilitySettings() {
+        promptForAccessibilityIfNeeded(force: true)
+        if let url = URL(
+            string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+        ) {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
     func start() {
         installObservers()
         installScrollMonitor()
+        promptForAccessibilityIfNeeded()
         requestProbe()
         let timer = Timer(timeInterval: Self.pollInterval, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.requestProbe() }

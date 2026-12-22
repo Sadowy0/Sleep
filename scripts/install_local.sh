@@ -40,6 +40,13 @@ trap 'exit 1' HUP INT TERM
 
 /bin/sh "$project_root/scripts/verify_project_structure.sh"
 
+sign_identity=${SLEEP_CODE_SIGN_IDENTITY:-}
+if [ -z "$sign_identity" ]; then
+    sign_identity=$(/usr/bin/security find-identity -v -p codesigning 2>/dev/null |
+        /usr/bin/awk '/"Apple Development:/ { print $2; exit }' || true)
+fi
+[ -n "$sign_identity" ] || sign_identity=-
+
 build_release() {
     /usr/bin/xcodebuild \
         -project "$project_root/Sleep.xcodeproj" \
@@ -48,7 +55,7 @@ build_release() {
         -jobs "$build_jobs" \
         "$@" \
         CODE_SIGN_STYLE=Manual \
-        CODE_SIGN_IDENTITY=- \
+        CODE_SIGN_IDENTITY="$sign_identity" \
         build
 }
 
@@ -62,7 +69,7 @@ application_path="$derived_data/Build/Products/Release/Sleep.app"
 staged_application="$staging_directory/Sleep.app"
 backup_application="$staging_directory/Previous Sleep.app"
 /usr/bin/ditto "$application_path" "$staged_application"
-/usr/bin/codesign --force --deep --sign - "$staged_application"
+/usr/bin/codesign --force --deep --sign "$sign_identity" "$staged_application"
 /usr/bin/codesign --verify --deep --strict --verbose=2 "$staged_application"
 
 running_pids=$(/usr/bin/pgrep -f '^/Applications/Sleep\.app/Contents/MacOS/Sleep$' || true)
@@ -87,4 +94,8 @@ fi
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
     -f "$installed_application"
 /usr/bin/open "$installed_application"
-printf '%s\n' 'Installed local ad-hoc Sleep.app.'
+if [ "$sign_identity" = "-" ]; then
+    printf '%s\n' 'Installed local ad-hoc Sleep.app.'
+else
+    printf '%s\n' "Installed local Apple Development Sleep.app ($sign_identity)."
+fi

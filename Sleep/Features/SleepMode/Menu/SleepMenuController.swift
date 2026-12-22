@@ -101,9 +101,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate, SleepMenuSystemEventO
         dockController.onDockStateChanged = { [weak self] isDocked in
             guard let self else { return }
             self.statusItem.isVisible = !isDocked
-            if !isDocked {
-                self.iconPresenter.refresh(animate: false)
-            }
+            if !isDocked { self.iconPresenter.refresh(animate: false) }
         }
         dockController.onTogglePolicy = { [weak self] in
             guard let self, !self.menuIsOpen else { return }
@@ -111,15 +109,11 @@ final class SleepMenuController: NSObject, NSMenuDelegate, SleepMenuSystemEventO
         }
         dockController.onOpenMenu = { [weak self] presentation, anchorView in
             guard let self else { return }
-            let menuPresentation: MenuPresentation = (presentation == .context) ? .context : .settings
-            if menuPresentation == .settings {
-                self.showSettings()
-            }
-            self.openMenu(menuPresentation, relativeTo: anchorView)
+            let target: MenuPresentation = (presentation == .context) ? .context : .settings
+            if target == .settings { self.showSettings() }
+            self.openMenu(target, relativeTo: anchorView)
         }
-        dockController.isMenuOpen = { [weak self] in
-            self?.menuIsOpen == true
-        }
+        dockController.isMenuOpen = { [weak self] in self?.menuIsOpen == true }
         dockController.start()
     }
     // MARK: - NSMenuDelegate
@@ -180,6 +174,12 @@ final class SleepMenuController: NSObject, NSMenuDelegate, SleepMenuSystemEventO
             guard renderedMenuPresentation != .settings else { return }
             menu.removeAllItems()
             populateSettingsMenu?(menu)
+            if let dockController, !dockController.isAccessibilityTrusted {
+                if !menu.items.isEmpty { menu.addItem(.separator()) }
+                let axItem = NSMenuItem(title: "Enable Focus Dock (Accessibility)…", action: #selector(openAccessibilityForFocusDock), keyEquivalent: "")
+                axItem.target = self
+                menu.addItem(axItem)
+            }
             renderedMenuPresentation = .settings
         }
     }
@@ -208,16 +208,9 @@ final class SleepMenuController: NSObject, NSMenuDelegate, SleepMenuSystemEventO
         let event = NSApp.currentEvent
         let isContextClick = event?.type == .rightMouseUp
             || (event?.type == .leftMouseUp && event?.modifierFlags.contains(.control) == true)
-        if isContextClick {
-            openMenu(.context)
-            return
-        }
-
+        if isContextClick { openMenu(.context); return }
         if statusItemGestureMonitor?.consumeSettingsGesture() == true { return }
-        if menuIsOpen {
-            menu.cancelTracking()
-            return
-        }
+        if menuIsOpen { menu.cancelTracking(); return }
         showSettings()
         openMenu(.settings)
     }
@@ -239,6 +232,10 @@ final class SleepMenuController: NSObject, NSMenuDelegate, SleepMenuSystemEventO
     }
 
     @objc func quitApp() { NSApp.terminate(nil) }
+
+    @objc private func openAccessibilityForFocusDock() {
+        dockController?.openAccessibilitySettings()
+    }
 
     // MARK: - SleepMenuSystemEventObserving
 
