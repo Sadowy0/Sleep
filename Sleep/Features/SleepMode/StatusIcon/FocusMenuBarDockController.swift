@@ -2,7 +2,6 @@ import AppKit
 import ApplicationServices
 import Foundation
 import OSLog
-import QuartzCore
 
 /// Docks Sleep's interaction onto the macOS system Focus menu-bar icon:
 /// scrolling on Focus toggles sleep policy; when system sleep is disabled
@@ -24,6 +23,7 @@ final class FocusMenuBarDockController {
     private var pendingSince: Date = .distantPast
     private var pendingConfirmTicks = 0
     private var revealGeneration = 0
+    private var isHidingBadge = false
     private var panel: FocusMenuBarDockPanel?
     private var badgeView: FocusMenuBarBadgeView?
     nonisolated(unsafe) private var pollTimer: Timer?
@@ -41,7 +41,6 @@ final class FocusMenuBarDockController {
     private static let pollInterval: TimeInterval = 0.18
     private static let revealSettleDelay: TimeInterval = 0.26
     private static let revealConfirmTicks = 2
-    private static let revealFadeDuration: TimeInterval = 0.16
     private static let restoreAfterMissingTicks = 55
 
     var isAccessibilityTrusted: Bool { AXIsProcessTrusted() }
@@ -56,11 +55,8 @@ final class FocusMenuBarDockController {
 
     func openAccessibilitySettings() {
         promptForAccessibilityIfNeeded(force: true)
-        if let url = URL(
-            string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
-        ) {
-            NSWorkspace.shared.open(url)
-        }
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") else { return }
+        NSWorkspace.shared.open(url)
     }
 
     func start() {
@@ -110,14 +106,14 @@ final class FocusMenuBarDockController {
                 showOrPositionBadge(for: slot, revealFadeIn: fade)
             }
         } else if !isMenuOpen() {
-            hideBadgePanel(reason: "policyAllowSleep")
+            hideBadgePanel(reason: "policyAllowSleep", animated: previous != policy)
         }
     }
 
     func handleMenuDidClose() {
         badgeView?.isMenuHighlighted = false
         if !FocusMenuBarDockLayout.shouldShowBadge(for: currentPolicy) {
-            hideBadgePanel(reason: "menuClosedAllowSleep")
+            hideBadgePanel(reason: "menuClosedAllowSleep", animated: true)
         }
     }
 
@@ -164,12 +160,8 @@ final class FocusMenuBarDockController {
 
     private func installScrollMonitor() {
         guard globalScrollMonitor == nil else { return }
-        globalScrollMonitor = NSEvent.addGlobalMonitorForEvents(
-            matching: [.scrollWheel]
-        ) { [weak self] event in
-            MainActor.assumeIsolated {
-                self?.handleScroll(event)
-            }
+        globalScrollMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.scrollWheel]) { [weak self] event in
+            MainActor.assumeIsolated { self?.handleScroll(event) }
         }
     }
 
@@ -204,10 +196,7 @@ final class FocusMenuBarDockController {
             return
         }
         guard let resolved = selectVisibleSlot(from: snapshot.focusSlotAXRects) else {
-            handleMissingAnchor(
-                hostRunning: snapshot.hostRunning,
-                accessibilityTrusted: snapshot.accessibilityTrusted
-            )
+            handleMissingAnchor(hostRunning: snapshot.hostRunning, accessibilityTrusted: snapshot.accessibilityTrusted)
             return
         }
 
@@ -271,15 +260,9 @@ final class FocusMenuBarDockController {
     private func selectVisibleSlot(from axRects: [CGRect]) -> (axRect: CGRect, slot: CGRect)? {
         let visible = axRects.compactMap { axRect -> (axRect: CGRect, slot: CGRect, screen: NSScreen)? in
             guard let resolved = FocusMenuBarDockPanel.screenContaining(axRect: axRect),
-                  FocusMenuBarDockLayout.isSlotVisible(
-                      focusSlotRect: resolved.slot,
-                      axSlotRect: axRect,
-                      screenFrame: resolved.screen.frame,
-                      auxiliaryTopLeftArea: resolved.screen.auxiliaryTopLeftArea,
-                      auxiliaryTopRightArea: resolved.screen.auxiliaryTopRightArea
-                  ) else {
-                return nil
-            }
+                  FocusMenuBarDockLayout.isSlotVisible(focusSlotRect: resolved.slot, axSlotRect: axRect,
+                      screenFrame: resolved.screen.frame, auxiliaryTopLeftArea: resolved.screen.auxiliaryTopLeftArea,
+                      auxiliaryTopRightArea: resolved.screen.auxiliaryTopRightArea) else { return nil }
             return (axRect, resolved.slot, resolved.screen)
         }
         if let mainScreen = NSScreen.main,
@@ -301,15 +284,10 @@ final class FocusMenuBarDockController {
         currentFocusAXRect = nil
         currentFocusAppKitRect = nil
         missingAnchorTicks += 1
-        if !isMenuOpen() {
-            hideBadgePanel(reason: "missingAnchor")
-        }
-        if FocusMenuBarDockLayout.missingAnchorAction(
-            hostRunning: hostRunning,
-            accessibilityTrusted: accessibilityTrusted,
-            hasEverDocked: hasEverDocked,
-            missingAnchorTicks: missingAnchorTicks,
-            restoreAfterMissingTicks: Self.restoreAfterMissingTicks
+        if !isMenuOpen() { hideBadgePanel(reason: "missingAnchor") }
+        if FocusMenuBarDockLayout.missingAnchorAction(hostRunning: hostRunning,
+            accessibilityTrusted: accessibilityTrusted, hasEverDocked: hasEverDocked,
+            missingAnchorTicks: missingAnchorTicks, restoreAfterMissingTicks: Self.restoreAfterMissingTicks
         ) == .restoreStandalone {
             resetAnchorState()
             setDocked(false)
@@ -332,14 +310,28 @@ final class FocusMenuBarDockController {
         onDockStateChanged?(value)
     }
 
-    private func hideBadgePanel(reason: String) {
+    private func hideBadgePanel(reason: String, animated: Bool = false) {
+        if animated {
+            guard !isHidingBadge, let panel, panel.isVisible, let badgeView else { return }
+            isHidingBadge = true
+            let generation = revealGeneration + 1
+            revealGeneration = generation
+            badgeView.animateOut { [weak self] in
+                guard let self, self.revealGeneration == generation else { return }
+                self.isHidingBadge = false
+                self.panel?.alphaValue = 0
+                self.panel?.orderOut(nil)
+                self.logState("badgeHidden \(reason)")
+            }
+            return
+        }
         revealGeneration += 1
+        isHidingBadge = false
+        badgeView?.stopAnimation(resetToFull: false)
         let wasVisible = panel?.isVisible == true
         panel?.alphaValue = 0
         panel?.orderOut(nil)
-        if wasVisible {
-            logState("badgeHidden \(reason)")
-        }
+        if wasVisible { logState("badgeHidden \(reason)") }
     }
 
     private func showOrPositionBadge(for focusSlot: CGRect, revealFadeIn: Bool) {
@@ -347,24 +339,15 @@ final class FocusMenuBarDockController {
         guard let badgeView else { return }
         let frame = FocusMenuBarDockLayout.badgePanelFrame(for: focusSlot)
         badgeView.applyMenuBarAppearance()
-        if panel.frame != frame {
-            panel.setFrame(frame, display: true)
-        }
-        if revealFadeIn || !panel.isVisible {
-            let generation = revealGeneration + 1
-            revealGeneration = generation
-            panel.alphaValue = 0
+        if panel.frame != frame { panel.setFrame(frame, display: true) }
+        if revealFadeIn || isHidingBadge || !panel.isVisible {
+            revealGeneration += 1
+            let wasVisible = panel.isVisible
+            isHidingBadge = false
+            if !wasVisible { badgeView.stopAnimation(resetToFull: false) }
+            panel.alphaValue = 1
             panel.orderFrontRegardless()
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = Self.revealFadeDuration
-                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                panel.animator().alphaValue = 1
-            } completionHandler: { [weak self] in
-                Task { @MainActor in
-                    guard let self, self.revealGeneration == generation else { return }
-                    self.panel?.alphaValue = 1
-                }
-            }
+            badgeView.animateIn()
         } else {
             if panel.alphaValue < 1 { panel.alphaValue = 1 }
             if !panel.isOnActiveSpace { panel.orderFrontRegardless() }

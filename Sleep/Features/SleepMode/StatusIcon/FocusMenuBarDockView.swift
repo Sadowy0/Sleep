@@ -25,8 +25,17 @@ final class FocusMenuBarBadgeView: NSView {
     private var trackingAreaRef: NSTrackingArea?
     private var isHovered = false
     private var isDarkAppearance = true
+    private var currentFrameIndex = 0
+    private var animationGeneration = 0
+    nonisolated(unsafe) private var animationTimer: Timer?
 
-    private static let cachedBadgeImage: NSImage = makeSunBadgeImage()
+    static let animationFrameCount = 25
+    private static let showAnimationDuration: TimeInterval = 0.40
+    private static let hideAnimationDuration: TimeInterval = 0.22
+    static let badgeAnimationFrames: [NSImage] = (0..<animationFrameCount).map { index in
+        let progress = CGFloat(index) / CGFloat(animationFrameCount - 1)
+        return makeSunBadgeFrame(progress: progress)
+    }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -34,7 +43,7 @@ final class FocusMenuBarBadgeView: NSView {
         layer?.cornerRadius = 4
         layer?.masksToBounds = true
         layer?.borderWidth = 0
-        iconView.image = Self.cachedBadgeImage
+        iconView.image = Self.badgeAnimationFrames[0]
         iconView.imageScaling = .scaleProportionallyDown
         iconView.imageAlignment = .alignCenter
         iconView.isEditable = false
@@ -46,8 +55,99 @@ final class FocusMenuBarBadgeView: NSView {
         updateChrome()
     }
 
+    deinit {
+        animationTimer?.invalidate()
+    }
+
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
+
+    func animateIn() {
+        let lastIndex = Self.animationFrameCount - 1
+        animationGeneration += 1
+        let generation = animationGeneration
+        invalidateTimer()
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            applyFrame(lastIndex)
+            return
+        }
+        guard currentFrameIndex < lastIndex else {
+            applyFrame(lastIndex)
+            return
+        }
+        let startIndex = currentFrameIndex
+        let fraction = Double(lastIndex - startIndex) / Double(lastIndex)
+        startFrameAnimation(
+            from: startIndex,
+            to: lastIndex,
+            duration: max(Self.showAnimationDuration * fraction, 1.0 / 60.0),
+            generation: generation,
+            completion: nil
+        )
+    }
+
+    func animateOut(completion: @escaping @MainActor () -> Void) {
+        animationGeneration += 1
+        let generation = animationGeneration
+        invalidateTimer()
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || currentFrameIndex == 0 {
+            applyFrame(0)
+            completion()
+            return
+        }
+        let startIndex = currentFrameIndex
+        let lastIndex = Self.animationFrameCount - 1
+        let fraction = Double(startIndex) / Double(lastIndex)
+        startFrameAnimation(
+            from: startIndex,
+            to: 0,
+            duration: max(Self.hideAnimationDuration * fraction, 1.0 / 60.0),
+            generation: generation,
+            completion: completion
+        )
+    }
+
+    func stopAnimation(resetToFull: Bool) {
+        animationGeneration += 1
+        invalidateTimer()
+        applyFrame(resetToFull ? Self.animationFrameCount - 1 : 0)
+    }
+
+    private func startFrameAnimation(
+        from startIndex: Int,
+        to targetIndex: Int,
+        duration: TimeInterval,
+        generation: Int,
+        completion: (@MainActor () -> Void)?
+    ) {
+        let startTime = CACurrentMediaTime()
+        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.animationGeneration == generation else { return }
+                let raw = min(max((CACurrentMediaTime() - startTime) / duration, 0), 1)
+                let frame = startIndex + Int((Double(targetIndex - startIndex) * raw).rounded())
+                self.applyFrame(frame)
+                if raw >= 1 {
+                    self.invalidateTimer()
+                    self.applyFrame(targetIndex)
+                    completion?()
+                }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        animationTimer = timer
+    }
+
+    private func invalidateTimer() {
+        animationTimer?.invalidate()
+        animationTimer = nil
+    }
+
+    private func applyFrame(_ index: Int) {
+        let clamped = min(max(index, 0), Self.animationFrameCount - 1)
+        currentFrameIndex = clamped
+        iconView.image = Self.badgeAnimationFrames[clamped]
+    }
 
     override func layout() {
         super.layout()
@@ -123,34 +223,46 @@ final class FocusMenuBarBadgeView: NSView {
     }
 
     static func makeSunBadgeImage() -> NSImage {
+        badgeAnimationFrames[animationFrameCount - 1]
+    }
+
+    static func makeSunBadgeFrame(progress: CGFloat) -> NSImage {
         let size = FocusMenuBarDockLayout.badgePanelSize
-        let image = NSImage(size: size, flipped: false) { rect in
+        let image = NSImage(size: size, flipped: true) { rect in
             let center = NSPoint(x: rect.midX, y: rect.midY)
             let discRadius: CGFloat = 1.6
             let rayInner: CGFloat = 2.4
             let rayOuter: CGFloat = 3.3
-            NSColor.black.setFill()
-            NSBezierPath(
-                ovalIn: NSRect(
-                    x: center.x - discRadius,
-                    y: center.y - discRadius,
-                    width: discRadius * 2,
-                    height: discRadius * 2
-                )
-            ).fill()
+            let discProgress = smoothPhase(progress, from: 0.0, to: 0.42)
+            if discProgress > 0.01 {
+                let radius = discRadius * discProgress
+                NSColor.black.setFill()
+                NSBezierPath(
+                    ovalIn: NSRect(
+                        x: center.x - radius,
+                        y: center.y - radius,
+                        width: radius * 2,
+                        height: radius * 2
+                    )
+                ).fill()
+            }
             NSColor.black.setStroke()
             for index in 0..<8 {
+                let start = 0.24 + CGFloat(index) * 0.08
+                let rayProgress = smoothPhase(progress, from: start, to: min(start + 0.20, 1.0))
+                guard rayProgress > 0.01 else { continue }
                 let angle = CGFloat(index) * (.pi / 4.0) - (.pi / 2.0)
+                let outer = rayInner + (rayOuter - rayInner) * rayProgress
                 let path = NSBezierPath()
-                path.lineWidth = 0.78
+                path.lineWidth = 0.78 * (0.45 + 0.55 * rayProgress)
                 path.lineCapStyle = .round
                 path.move(to: NSPoint(
                     x: center.x + cos(angle) * rayInner,
                     y: center.y + sin(angle) * rayInner
                 ))
                 path.line(to: NSPoint(
-                    x: center.x + cos(angle) * rayOuter,
-                    y: center.y + sin(angle) * rayOuter
+                    x: center.x + cos(angle) * outer,
+                    y: center.y + sin(angle) * outer
                 ))
                 path.stroke()
             }
@@ -158,6 +270,13 @@ final class FocusMenuBarBadgeView: NSView {
         }
         image.isTemplate = true
         return image
+    }
+
+    private static func smoothPhase(_ progress: CGFloat, from start: CGFloat, to end: CGFloat) -> CGFloat {
+        guard progress > start else { return 0 }
+        guard progress < end else { return 1 }
+        let t = (progress - start) / (end - start)
+        return t * t * (3 - 2 * t)
     }
 }
 

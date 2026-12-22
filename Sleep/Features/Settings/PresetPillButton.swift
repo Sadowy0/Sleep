@@ -1,6 +1,51 @@
 import Cocoa
 
 @MainActor
+final class PresetSegmentTrackView: NSView {
+    let stackView = NSStackView()
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.cornerRadius = 7.0
+        layer?.borderWidth = 0.5
+        stackView.orientation = .horizontal
+        stackView.alignment = .centerY
+        stackView.distribution = .fillEqually
+        stackView.spacing = 2.0
+        stackView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stackView)
+        NSLayoutConstraint.activate([
+            stackView.topAnchor.constraint(equalTo: topAnchor, constant: 2.0),
+            stackView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2.0),
+            stackView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2.0),
+            stackView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2.0)
+        ])
+        updateSurface()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateSurface()
+    }
+
+    private func updateSurface() {
+        let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = (
+                isDark ? NSColor.white.withAlphaComponent(0.065) : NSColor.black.withAlphaComponent(0.045)
+            ).cgColor
+            layer?.borderColor = (
+                isDark ? NSColor.white.withAlphaComponent(0.11) : NSColor.black.withAlphaComponent(0.09)
+            ).cgColor
+        }
+    }
+}
+
+@MainActor
 final class PresetPillButton: NSControl {
     private var isHovered = false
     private var isPressed = false
@@ -11,6 +56,22 @@ final class PresetPillButton: NSControl {
             needsDisplay = true
             setAccessibilityTitle(title)
         }
+    }
+
+    var isSelected = false {
+        didSet {
+            if oldValue != isSelected { needsDisplay = true }
+        }
+    }
+
+    var isMuted = false {
+        didSet {
+            if oldValue != isMuted { needsDisplay = true }
+        }
+    }
+
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: NSView.noIntrinsicMetric, height: 22)
     }
 
     init(title: String, target: AnyObject?, action: Selector) {
@@ -115,29 +176,45 @@ final class PresetPillButton: NSControl {
 
     override func draw(_ dirtyRect: NSRect) {
         let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let pillRect = bounds
+        let pillPath = NSBezierPath(roundedRect: pillRect, xRadius: 5.5, yRadius: 5.5)
+
+        if isSelected {
+            let alpha: CGFloat = isPressed ? 0.72 : (isHovered ? 1.0 : 0.90)
+            NSColor.controlAccentColor.withAlphaComponent(alpha).setFill()
+            pillPath.fill()
+        } else if isPressed {
+            (isDark ? NSColor.white.withAlphaComponent(0.18) : NSColor.black.withAlphaComponent(0.11)).setFill()
+            pillPath.fill()
+        } else if isHovered {
+            (isDark ? NSColor.white.withAlphaComponent(0.12) : NSColor.black.withAlphaComponent(0.065)).setFill()
+            pillPath.fill()
+        }
+
         let baseColor = isDark ? NSColor.white : NSColor.labelColor
         let textColor: NSColor
-        if isPressed {
-            textColor = baseColor.withAlphaComponent(0.6)
-        } else if isHovered {
-            textColor = isDark ? NSColor(white: 0.85, alpha: 1.0) : baseColor.withAlphaComponent(0.8)
+        if isSelected {
+            textColor = .white
+        } else if isMuted && !isHovered && !isPressed {
+            textColor = NSColor.secondaryLabelColor.withAlphaComponent(0.62)
         } else {
-            textColor = baseColor
+            textColor = baseColor.withAlphaComponent(isDark ? 0.90 : 0.88)
         }
 
         let pStyle = NSMutableParagraphStyle()
         pStyle.alignment = .center
+        pStyle.lineBreakMode = .byTruncatingTail
         let attrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 11, weight: .semibold),
+            .font: NSFont.systemFont(ofSize: 11, weight: isSelected ? .semibold : .medium),
             .foregroundColor: textColor,
             .paragraphStyle: pStyle
         ]
         let attrStr = NSAttributedString(string: title, attributes: attrs)
         let strSize = attrStr.size()
         let textRect = NSRect(
-            x: bounds.minX,
+            x: bounds.minX + 1,
             y: bounds.midY - (strSize.height / 2.0),
-            width: bounds.width,
+            width: max(0, bounds.width - 2),
             height: strSize.height
         )
         attrStr.draw(in: textRect)

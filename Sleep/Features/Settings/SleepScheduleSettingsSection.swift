@@ -7,17 +7,26 @@ final class TimelineClippingContainer: NSView {
 
 @MainActor
 final class SleepScheduleSettingsSection: NSStackView {
-    // 44pt timeline + 8pt top padding + 8pt gap + 15pt label + 5pt gap + 22pt quick hours + 5pt gap + 22pt named presets
-    static let timelineTotalHeight: CGFloat = 129.0
+    // 8 + 44 timeline + 9 + 1 divider + 7 + 14 label + 6 + 26 hours + 6 + 26 presets + 2 bottom
+    static let timelineTotalHeight: CGFloat = 149.0
+
+    private static let allHours = Set(0..<24)
+    private static let nightHours = allHours.subtracting([23, 0, 1, 2, 3, 4, 5, 6])
+    private static let dayHours = allHours.subtracting(8..<20)
+    private static let workHours = allHours.subtracting(9..<17)
+    private static let homeHours = allHours.subtracting(17..<23)
 
     private let scheduleManager: any SleepScheduleManaging
 
     private let scheduleToggle = CompactToggleSwitch()
     let timelineView = HourTimelineView()
     private let timelineContainer = TimelineClippingContainer()
+    private let presetsDivider = NSBox()
     private let presetsTitleLabel = NSTextField(labelWithString: SleepSettingsStrings.quickPresetsTitle)
-    private let quickHoursStackView = NSStackView()
-    private let namedPresetsStackView = NSStackView()
+    private let quickHoursTrack = PresetSegmentTrackView()
+    private let namedPresetsTrack = PresetSegmentTrackView()
+    private var quickHourButtons: [(count: Int, button: PresetPillButton)] = []
+    private var namedPresetButtons: [(hours: Set<Int>, isClear: Bool, button: PresetPillButton)] = []
     private(set) var timelineHeightConstraint: NSLayoutConstraint!
 
     var onToggleChanged: (@MainActor () -> Void)?
@@ -41,16 +50,19 @@ final class SleepScheduleSettingsSection: NSStackView {
         let schedule = scheduleManager.schedule
         scheduleToggle.state = schedule.isEnabled ? .on : .off
         timelineView.activeHours = schedule.activeHours
+        updateActivePresetHighlights()
         applyExpandedState(schedule.isEnabled)
     }
 
     private func applyExpandedState(_ isEnabled: Bool) {
         timelineContainer.isHidden = !isEnabled
         timelineHeightConstraint.constant = isEnabled ? Self.timelineTotalHeight : 0.0
-        timelineView.alphaValue = isEnabled ? 1.0 : 0.0
-        presetsTitleLabel.alphaValue = isEnabled ? 1.0 : 0.0
-        quickHoursStackView.alphaValue = isEnabled ? 1.0 : 0.0
-        namedPresetsStackView.alphaValue = isEnabled ? 1.0 : 0.0
+        let alpha: CGFloat = isEnabled ? 1.0 : 0.0
+        timelineView.alphaValue = alpha
+        presetsDivider.alphaValue = alpha
+        presetsTitleLabel.alphaValue = alpha
+        quickHoursTrack.alphaValue = alpha
+        namedPresetsTrack.alphaValue = alpha
     }
 
     private func configureControls() {
@@ -58,10 +70,9 @@ final class SleepScheduleSettingsSection: NSStackView {
         scheduleToggle.action = #selector(scheduleToggleChanged)
         scheduleToggle.setAccessibilityLabel(SleepSettingsStrings.scheduleTitle)
 
-        presetsTitleLabel.font = .systemFont(ofSize: 11.5, weight: .semibold)
-        presetsTitleLabel.textColor = NSColor(name: nil) { appearance in
-            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .white : .labelColor
-        }
+        presetsDivider.boxType = .separator
+        presetsTitleLabel.font = .systemFont(ofSize: 10.5, weight: .medium)
+        presetsTitleLabel.textColor = .secondaryLabelColor
 
         timelineView.onScheduleChange = { [weak self] updatedHours in
             guard let self else { return }
@@ -75,9 +86,8 @@ final class SleepScheduleSettingsSection: NSStackView {
                 self.onToggleChanged?()
                 return
             }
-            if wasOff {
-                self.onToggleChanged?()
-            }
+            self.updateActivePresetHighlights()
+            if wasOff { self.onToggleChanged?() }
         }
     }
 
@@ -108,95 +118,99 @@ final class SleepScheduleSettingsSection: NSStackView {
         timelineView.translatesAutoresizingMaskIntoConstraints = false
         timelineContainer.addSubview(timelineView)
 
-        // Presets header label ("Quick presets (disable sleep):")
+        presetsDivider.translatesAutoresizingMaskIntoConstraints = false
+        timelineContainer.addSubview(presetsDivider)
+
         presetsTitleLabel.translatesAutoresizingMaskIntoConstraints = false
         timelineContainer.addSubview(presetsTitleLabel)
 
-        // Quick hours row below timeline (1h, 2h, 3h, 6h, 8h)
         buildQuickHoursRow()
-        quickHoursStackView.translatesAutoresizingMaskIntoConstraints = false
-        timelineContainer.addSubview(quickHoursStackView)
+        quickHoursTrack.translatesAutoresizingMaskIntoConstraints = false
+        timelineContainer.addSubview(quickHoursTrack)
 
-        // Named presets row below quick hours (Night, Day, Work, Home, Clear)
         buildNamedPresetsRow()
-        namedPresetsStackView.translatesAutoresizingMaskIntoConstraints = false
-        timelineContainer.addSubview(namedPresetsStackView)
-
-        let topPadding: CGFloat = 8.0
-        let timelineHeight: CGFloat = 44.0
-        let presetsTitleHeight: CGFloat = 15.0
-        let quickHoursHeight: CGFloat = 22.0
-        let namedPresetsHeight: CGFloat = 22.0
+        namedPresetsTrack.translatesAutoresizingMaskIntoConstraints = false
+        timelineContainer.addSubview(namedPresetsTrack)
 
         NSLayoutConstraint.activate([
-            timelineView.topAnchor.constraint(equalTo: timelineContainer.topAnchor, constant: topPadding),
+            timelineView.topAnchor.constraint(equalTo: timelineContainer.topAnchor, constant: 8.0),
             timelineView.leadingAnchor.constraint(equalTo: timelineContainer.leadingAnchor),
             timelineView.trailingAnchor.constraint(equalTo: timelineContainer.trailingAnchor),
-            timelineView.heightAnchor.constraint(equalToConstant: timelineHeight),
+            timelineView.heightAnchor.constraint(equalToConstant: 44.0),
 
-            presetsTitleLabel.topAnchor.constraint(equalTo: timelineView.bottomAnchor, constant: 8.0),
+            presetsDivider.topAnchor.constraint(equalTo: timelineView.bottomAnchor, constant: 9.0),
+            presetsDivider.leadingAnchor.constraint(equalTo: timelineContainer.leadingAnchor),
+            presetsDivider.trailingAnchor.constraint(equalTo: timelineContainer.trailingAnchor),
+
+            presetsTitleLabel.topAnchor.constraint(equalTo: presetsDivider.bottomAnchor, constant: 7.0),
             presetsTitleLabel.leadingAnchor.constraint(equalTo: timelineContainer.leadingAnchor),
             presetsTitleLabel.trailingAnchor.constraint(equalTo: timelineContainer.trailingAnchor),
-            presetsTitleLabel.heightAnchor.constraint(equalToConstant: presetsTitleHeight),
+            presetsTitleLabel.heightAnchor.constraint(equalToConstant: 14.0),
 
-            quickHoursStackView.topAnchor.constraint(equalTo: presetsTitleLabel.bottomAnchor, constant: 5.0),
-            quickHoursStackView.leadingAnchor.constraint(equalTo: timelineContainer.leadingAnchor),
-            quickHoursStackView.trailingAnchor.constraint(equalTo: timelineContainer.trailingAnchor),
-            quickHoursStackView.heightAnchor.constraint(equalToConstant: quickHoursHeight),
+            quickHoursTrack.topAnchor.constraint(equalTo: presetsTitleLabel.bottomAnchor, constant: 6.0),
+            quickHoursTrack.leadingAnchor.constraint(equalTo: timelineContainer.leadingAnchor),
+            quickHoursTrack.trailingAnchor.constraint(equalTo: timelineContainer.trailingAnchor),
+            quickHoursTrack.heightAnchor.constraint(equalToConstant: 26.0),
 
-            namedPresetsStackView.topAnchor.constraint(equalTo: quickHoursStackView.bottomAnchor, constant: 5.0),
-            namedPresetsStackView.leadingAnchor.constraint(equalTo: timelineContainer.leadingAnchor),
-            namedPresetsStackView.trailingAnchor.constraint(equalTo: timelineContainer.trailingAnchor),
-            namedPresetsStackView.heightAnchor.constraint(equalToConstant: namedPresetsHeight)
+            namedPresetsTrack.topAnchor.constraint(equalTo: quickHoursTrack.bottomAnchor, constant: 6.0),
+            namedPresetsTrack.leadingAnchor.constraint(equalTo: timelineContainer.leadingAnchor),
+            namedPresetsTrack.trailingAnchor.constraint(equalTo: timelineContainer.trailingAnchor),
+            namedPresetsTrack.heightAnchor.constraint(equalToConstant: 26.0)
         ])
 
         let isEnabled = scheduleManager.schedule.isEnabled
-        timelineContainer.isHidden = !isEnabled
         timelineHeightConstraint = timelineContainer.heightAnchor.constraint(
             equalToConstant: isEnabled ? Self.timelineTotalHeight : 0.0
         )
         timelineHeightConstraint.isActive = true
-
-        timelineView.alphaValue = isEnabled ? 1.0 : 0.0
-        presetsTitleLabel.alphaValue = isEnabled ? 1.0 : 0.0
-        quickHoursStackView.alphaValue = isEnabled ? 1.0 : 0.0
-        namedPresetsStackView.alphaValue = isEnabled ? 1.0 : 0.0
+        applyExpandedState(isEnabled)
     }
 
     private func buildQuickHoursRow() {
-        quickHoursStackView.orientation = .horizontal
-        quickHoursStackView.alignment = .centerY
-        quickHoursStackView.distribution = .fillEqually
-        quickHoursStackView.spacing = 4.0
-
-        let quickHourCounts = [1, 2, 3, 6, 8]
-        for count in quickHourCounts {
+        for count in [1, 2, 3, 6, 8] {
             let button = makePresetButton(
                 title: "\(count)h",
                 action: #selector(quickHourButtonClicked(_:))
             )
             button.tag = count
-            quickHoursStackView.addArrangedSubview(button)
+            quickHourButtons.append((count, button))
+            quickHoursTrack.stackView.addArrangedSubview(button)
         }
     }
 
     private func buildNamedPresetsRow() {
-        namedPresetsStackView.orientation = .horizontal
-        namedPresetsStackView.alignment = .centerY
-        namedPresetsStackView.distribution = .fillEqually
-        namedPresetsStackView.spacing = 4.0
+        let items: [(String, Set<Int>, Selector, Bool)] = [
+            (SleepSettingsStrings.presetNight, Self.nightHours, #selector(applyNightPreset), false),
+            (SleepSettingsStrings.presetDay, Self.dayHours, #selector(applyDayPreset), false),
+            (SleepSettingsStrings.presetWork, Self.workHours, #selector(applyWorkPreset), false),
+            (SleepSettingsStrings.presetHome, Self.homeHours, #selector(applyHomePreset), false),
+            (SleepSettingsStrings.presetClear, Self.allHours, #selector(applyClearPreset), true)
+        ]
+        for (title, hours, action, isClear) in items {
+            let button = makePresetButton(title: title, action: action)
+            namedPresetButtons.append((hours, isClear, button))
+            namedPresetsTrack.stackView.addArrangedSubview(button)
+        }
+    }
 
-        let nightBtn = makePresetButton(title: SleepSettingsStrings.presetNight, action: #selector(applyNightPreset))
-        let dayBtn = makePresetButton(title: SleepSettingsStrings.presetDay, action: #selector(applyDayPreset))
-        let workBtn = makePresetButton(title: SleepSettingsStrings.presetWork, action: #selector(applyWorkPreset))
-        let homeBtn = makePresetButton(title: SleepSettingsStrings.presetHome, action: #selector(applyHomePreset))
-        let clearBtn = makePresetButton(title: SleepSettingsStrings.presetClear, action: #selector(applyClearPreset))
+    private func updateActivePresetHighlights() {
+        let activeHours = timelineView.activeHours
+        let now = timelineView.currentHourProvider()
+        for entry in quickHourButtons {
+            entry.button.isSelected = activeHours == Self.hoursDisablingNext(entry.count, from: now)
+        }
+        for entry in namedPresetButtons {
+            if entry.isClear {
+                entry.button.isSelected = false
+                entry.button.isMuted = activeHours == Self.allHours
+            } else {
+                entry.button.isSelected = activeHours == entry.hours
+            }
+        }
+    }
 
-        namedPresetsStackView.addArrangedSubview(nightBtn)
-        namedPresetsStackView.addArrangedSubview(dayBtn)
-        namedPresetsStackView.addArrangedSubview(workBtn)
-        namedPresetsStackView.addArrangedSubview(homeBtn)
-        namedPresetsStackView.addArrangedSubview(clearBtn)
+    private static func hoursDisablingNext(_ count: Int, from now: Int) -> Set<Int> {
+        allHours.subtracting((0..<count).map { (now + $0) % 24 })
     }
 
     private func makePresetButton(title: String, action: Selector) -> PresetPillButton {
@@ -217,45 +231,20 @@ final class SleepScheduleSettingsSection: NSStackView {
 
     func applyHoursFromNow(_ count: Int) {
         let now = timelineView.currentHourProvider()
-        let offHours = Set((0..<count).map { (now + $0) % 24 })
-        // Blue hours (sleep ON) are all hours EXCEPT the upcoming N hours (where sleep is OFF)
-        let blueHours = Set(0..<24).subtracting(offHours)
-        applyPresetHours(blueHours)
+        applyPresetHours(Self.hoursDisablingNext(count, from: now))
     }
 
     // MARK: - Preset Handlers
 
-    @objc func applyNightPreset() {
-        // Night sleep OFF: 23:00 to 07:00 (Mac awake overnight)
-        let nightOffHours: Set<Int> = [23, 0, 1, 2, 3, 4, 5, 6]
-        applyPresetHours(Set(0..<24).subtracting(nightOffHours))
-    }
-
-    @objc func applyDayPreset() {
-        // Day sleep OFF: 08:00 to 20:00 (Mac awake in daytime)
-        let dayOffHours = Set(8..<20)
-        applyPresetHours(Set(0..<24).subtracting(dayOffHours))
-    }
-
-    @objc func applyWorkPreset() {
-        // Work sleep OFF: 09:00 to 17:00 (Mac awake during work)
-        let workOffHours = Set(9..<17)
-        applyPresetHours(Set(0..<24).subtracting(workOffHours))
-    }
-
-    @objc func applyHomePreset() {
-        // Home sleep OFF: 17:00 to 23:00 (Mac awake at home)
-        let homeOffHours = Set(17..<23)
-        applyPresetHours(Set(0..<24).subtracting(homeOffHours))
-    }
-
-    @objc func applyClearPreset() {
-        // Clear turns ON sleep for all 24 hours (all blue)
-        applyPresetHours(Set(0..<24))
-    }
+    @objc func applyNightPreset() { applyPresetHours(Self.nightHours) }
+    @objc func applyDayPreset() { applyPresetHours(Self.dayHours) }
+    @objc func applyWorkPreset() { applyPresetHours(Self.workHours) }
+    @objc func applyHomePreset() { applyPresetHours(Self.homeHours) }
+    @objc func applyClearPreset() { applyPresetHours(Self.allHours) }
 
     private func applyPresetHours(_ hours: Set<Int>) {
         timelineView.activeHours = hours
+        updateActivePresetHighlights()
         if scheduleToggle.state == .off {
             scheduleToggle.state = .on
             applyExpandedState(true)

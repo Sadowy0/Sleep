@@ -72,7 +72,14 @@ private final class FocusApplicationButton: NSButton {
         }
         if let image {
             let iconRect = bounds.insetBy(dx: 4.5, dy: 4.5)
-            image.draw(in: iconRect, from: .zero, operation: .sourceOver, fraction: 1.0)
+            image.draw(
+                in: iconRect,
+                from: .zero,
+                operation: .sourceOver,
+                fraction: 1.0,
+                respectFlipped: true,
+                hints: nil
+            )
         }
     }
 }

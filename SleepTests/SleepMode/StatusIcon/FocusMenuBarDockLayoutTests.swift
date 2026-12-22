@@ -137,4 +137,15 @@ final class FocusMenuBarDockLayoutTests: XCTestCase {
             .restoreStandalone
         )
     }
+
+    @MainActor
+    func testAnimatedSunBadgeFramesEndpointDimensionsAndTemplate() {
+        let frames = FocusMenuBarBadgeView.badgeAnimationFrames
+        XCTAssertEqual(frames.count, FocusMenuBarBadgeView.animationFrameCount)
+        XCTAssertGreaterThanOrEqual(frames.count, 16)
+        XCTAssertEqual(frames.first?.size, FocusMenuBarDockLayout.badgePanelSize)
+        XCTAssertEqual(frames.last?.size, FocusMenuBarDockLayout.badgePanelSize)
+        XCTAssertTrue(frames.first?.isTemplate == true)
+        XCTAssertTrue(frames.last?.isTemplate == true)
+    }
 }
