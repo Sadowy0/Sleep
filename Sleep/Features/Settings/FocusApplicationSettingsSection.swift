@@ -5,12 +5,21 @@ private final class FocusApplicationButton: NSButton {
     let focusIndex: Int
     var onMove: (@MainActor (Int) -> Void)?
 
+    var isSelectedApp = false {
+        didSet {
+            state = isSelectedApp ? .on : .off
+            needsDisplay = true
+        }
+    }
+
     init(index: Int, image: NSImage, target: AnyObject, action: Selector) {
         focusIndex = index
         super.init(frame: .zero)
         self.image = image
         self.target = target
         self.action = action
+        isBordered = false
+        imagePosition = .imageOnly
         focusRingType = .none
         refusesFirstResponder = false
     }
@@ -46,13 +55,25 @@ private final class FocusApplicationButton: NSButton {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        super.draw(dirtyRect)
-        guard window?.firstResponder === self else { return }
-        let focusRect = bounds.insetBy(dx: 1.0, dy: 1.0)
-        let path = NSBezierPath(roundedRect: focusRect, xRadius: 6.0, yRadius: 6.0)
-        NSColor.white.withAlphaComponent(0.92).setStroke()
-        path.lineWidth = 1.5
-        path.stroke()
+        let cardRect = bounds.insetBy(dx: 0.75, dy: 0.75)
+        let cardPath = NSBezierPath(roundedRect: cardRect, xRadius: 7.0, yRadius: 7.0)
+        if isSelectedApp {
+            NSColor.controlAccentColor.withAlphaComponent(0.24).setFill()
+            cardPath.fill()
+            NSColor.controlAccentColor.setStroke()
+            cardPath.lineWidth = 1.75
+            cardPath.stroke()
+        } else {
+            NSColor.white.withAlphaComponent(0.06).setFill()
+            cardPath.fill()
+            NSColor.white.withAlphaComponent(0.10).setStroke()
+            cardPath.lineWidth = 0.75
+            cardPath.stroke()
+        }
+        if let image {
+            let iconRect = bounds.insetBy(dx: 4.5, dy: 4.5)
+            image.draw(in: iconRect, from: .zero, operation: .sourceOver, fraction: 1.0)
+        }
     }
 }
 
@@ -138,7 +159,6 @@ final class FocusApplicationSettingsSection: NSStackView {
     private let detailLabel = SleepSettingsSectionLayout.makeSecondaryLabel()
     private var targetsByButton: [ObjectIdentifier: FocusApplicationTarget] = [:]
     private var applicationButtonList: [FocusApplicationButton] = []
-    private var hasInstalledInitialFocus = false
 
     var onSelectionChange: (@MainActor (FocusApplicationTarget?) -> Void)?
 
@@ -155,19 +175,6 @@ final class FocusApplicationSettingsSection: NSStackView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        guard window != nil else {
-            hasInstalledInitialFocus = false
-            return
-        }
-        guard !hasInstalledInitialFocus else { return }
-        hasInstalledInitialFocus = true
-        DispatchQueue.main.async { [weak self] in
-            self?.focusFirstApplication()
-        }
-    }
 
     func reload() {
         let options = provider.availableApplications()
@@ -202,8 +209,10 @@ final class FocusApplicationSettingsSection: NSStackView {
 
         applicationButtons.orientation = .horizontal
         applicationButtons.alignment = .centerY
-        applicationButtons.spacing = 8
+        applicationButtons.spacing = 11.2
+        applicationButtons.distribution = .equalSpacing
         addArrangedSubview(applicationButtons)
+        applicationButtons.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
     }
 
     private func rebuildApplicationButtons(_ options: [FocusApplicationOption]) {
@@ -213,6 +222,8 @@ final class FocusApplicationSettingsSection: NSStackView {
         }
         targetsByButton.removeAll()
         applicationButtonList.removeAll()
+        applicationButtons.distribution = options.count >= 6 ? .equalSpacing : .gravityAreas
+        applicationButtons.spacing = 11.2
 
         for (index, option) in options.enumerated() {
             let button = FocusApplicationButton(
@@ -221,12 +232,10 @@ final class FocusApplicationSettingsSection: NSStackView {
                 target: self,
                 action: #selector(applicationSelected(_:))
             )
-            button.bezelStyle = .texturedRounded
-            button.imageScaling = .scaleProportionallyUpOrDown
+            button.imageScaling = .scaleProportionallyDown
             button.toolTip = option.target.displayName
             button.setAccessibilityLabel(option.target.displayName)
-            button.state = option.target.representsSameFocusGroup(as: store.selectedTarget) ? .on : .off
-            button.contentTintColor = button.state == .on ? .controlAccentColor : nil
+            button.isSelectedApp = option.target.representsSameFocusGroup(as: store.selectedTarget)
             button.widthAnchor.constraint(equalToConstant: 32).isActive = true
             button.heightAnchor.constraint(equalToConstant: 32).isActive = true
             button.onMove = { [weak self] delta in
@@ -243,26 +252,7 @@ final class FocusApplicationSettingsSection: NSStackView {
         let selectedTarget = store.selectedTarget
         store.selectedTarget = target.representsSameFocusGroup(as: selectedTarget) ? nil : target
         reload()
-        focusButton(matching: store.selectedTarget)
         onSelectionChange?(store.selectedTarget)
-    }
-
-    private func focusFirstApplication() {
-        guard let firstButton = applicationButtonList.first else { return }
-        window?.makeFirstResponder(firstButton)
-    }
-
-    private func focusButton(matching target: FocusApplicationTarget?) {
-        let button = target.flatMap { target in
-            applicationButtonList.first {
-                targetsByButton[ObjectIdentifier($0)]?.representsSameFocusGroup(as: target) == true
-            }
-        } ?? applicationButtonList.first
-        guard let button else { return }
-        DispatchQueue.main.async { [weak self, weak button] in
-            guard let self, let button else { return }
-            self.window?.makeFirstResponder(button)
-        }
     }
 
     private func moveApplicationFocus(from index: Int, by delta: Int) {

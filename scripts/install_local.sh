@@ -43,7 +43,7 @@ trap 'exit 1' HUP INT TERM
 sign_identity=${SLEEP_CODE_SIGN_IDENTITY:-}
 if [ -z "$sign_identity" ]; then
     sign_identity=$(/usr/bin/security find-identity -v -p codesigning 2>/dev/null |
-        /usr/bin/awk '/"Apple Development:/ { print $2; exit }' || true)
+        /usr/bin/awk '/"Apple Development:/ { print $2 }' | LC_ALL=C sort | head -n 1 || true)
 fi
 [ -n "$sign_identity" ] || sign_identity=-
 
@@ -89,6 +89,8 @@ then
     fail 'installation failed; the previous app was restored when available'
 fi
 
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
+    -u "$derived_data/Build/Products/Debug/Sleep.app" 2>/dev/null || true
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
     -u "$application_path" 2>/dev/null || true
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
