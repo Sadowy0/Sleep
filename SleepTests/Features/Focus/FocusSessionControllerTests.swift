@@ -21,7 +21,7 @@ final class FocusSessionControllerTests: XCTestCase {
         let controller = makeController(target: target, hidesOtherApplications: true, workspace: workspace, powerMonitor: powerMonitor, sleepController: sleepController)
         controller.selectedTargetDidChange(target)
         XCTAssertTrue(controller.isActive)
-        XCTAssertEqual(workspace.activatedApplications, [targetApp])
+        XCTAssertTrue(workspace.activatedApplications.isEmpty)
         XCTAssertEqual(workspace.hiddenApplications, [otherApp])
         XCTAssertEqual(powerMonitor.startCount, 1)
         XCTAssertEqual(sleepController.setPolicies, [.preventSystemSleep])
@@ -313,12 +313,10 @@ final class FocusSessionControllerTests: XCTestCase {
         focusStateFileURL: URL? = nil
     ) -> FocusSessionController {
         FocusSessionController(
-            sleepController: sleepController,
-            targetStore: FocusTargetStoreSpy(selectedTarget: target),
+            sleepController: sleepController, targetStore: FocusTargetStoreSpy(selectedTarget: target),
             energySettings: FocusEnergySettingsSpy(hidesOtherApplications: hidesOtherApplications),
-            workspace: workspace, powerMonitor: powerMonitor, processInfo: processInfo,
-            focusStateFileURL: focusStateFileURL,
-            focusNotificationCenter: nil
+            workspace: workspace, throttler: FocusProcessThrottlerSpy(), powerMonitor: powerMonitor,
+            processInfo: processInfo, focusStateFileURL: focusStateFileURL, focusNotificationCenter: nil
         )
     }
 

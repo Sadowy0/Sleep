@@ -32,8 +32,7 @@ final class FocusLowPowerModeCoordinator {
         target: FocusApplicationTarget?,
         focusSession: FocusSessionController?
     ) {
-        let isDopplerFocusActive = focusSession?.isActive == true
-            && target?.isDopplerFocusTarget == true
+        let isDopplerFocusActive = focusSession?.hasDopplerFocusActive == true
         update(
             sleepIsPrevented: sleepIsPrevented,
             dopplerFocusIsActive: isDopplerFocusActive,
@@ -63,7 +62,6 @@ final class FocusLowPowerModeCoordinator {
         isDopplerFocusActive = dopplerFocusIsActive
         isOnBattery = onBattery
         if conditionsChanged { failedValue = nil }
-        if !onBattery { lastAppliedValue = nil }
 
         if shouldEnable, originalBatterySetting == nil {
             let original = lowPowerModeIsEnabled()
@@ -75,7 +73,9 @@ final class FocusLowPowerModeCoordinator {
 
     func restoreBeforeTermination(completion: @escaping @MainActor () -> Void) -> Bool {
         terminating = true
-        guard isOnBattery, originalBatterySetting == false else { return false }
+        guard originalBatterySetting == false, (isOnBattery || lastAppliedValue == true) else {
+            return false
+        }
         setting.restoreBatteryLowPowerModeWithoutPrompt(false) { [weak self] result in
             if case .success = result { self?.clearOriginalSetting() }
             completion()
@@ -95,7 +95,21 @@ final class FocusLowPowerModeCoordinator {
             clearOriginalSetting()
             return
         }
-        guard isOnBattery else { return }
+        guard isOnBattery else {
+            if !shouldEnable, !originalBatterySetting, lastAppliedValue == true {
+                isApplying = true
+                setting.restoreBatteryLowPowerModeWithoutPrompt(false) { [weak self] result in
+                    guard let self else { return }
+                    self.isApplying = false
+                    guard !self.terminating else { return }
+                    if case .success = result {
+                        self.clearOriginalSetting()
+                    }
+                    if self.isOnBattery { self.applyCurrentPolicy() }
+                }
+            }
+            return
+        }
         if !shouldEnable, !originalBatterySetting, lastAppliedValue != true, !lowPowerModeIsEnabled() {
             clearOriginalSetting()
             return

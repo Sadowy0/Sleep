@@ -6,6 +6,9 @@ struct FocusMenuBarAnchorSnapshot: Equatable, Sendable {
     let hostRunning: Bool
     let accessibilityTrusted: Bool
     let focusSlotAXRects: [CGRect]
+    var glyph: FocusMenuBarGlyph = .unknown
+    var detectedSymbolName: String? = nil
+    var onScreenMenuBarAXRects: [CGRect]? = nil
 }
 
 /// Read-only Accessibility probe for macOS system Focus icon bounds.
@@ -20,43 +23,250 @@ enum FocusMenuBarAnchorTracker {
     private static let focusIdentifier = "com.apple.menuextra.focusmode"
     private static let elementTimeout: Float = 0.15
     private static let maxTraversalDepth = 3
+    private static let maxVisitedNodes = 80
+    // Protected by probeLock because probes run on a single serial utility/background queue.
+    nonisolated(unsafe) private static var cachedElement: AXUIElement?
+    nonisolated(unsafe) private static var cachedHostPID: pid_t = 0
+    nonisolated(unsafe) private static var cachedAssertionsMTime: Date?
+    nonisolated(unsafe) private static var cachedActiveModeID: String?
+    nonisolated(unsafe) private static var cachedAssertionsReadable = true
+    nonisolated(unsafe) private static var cachedModesMTime: Date?
+    nonisolated(unsafe) private static var cachedModeMap: [String: (symbol: String, name: String)] = [:]
+    private static let probeLock = NSLock()
 
     static func probe() -> FocusMenuBarAnchorSnapshot {
+        let menuBarRects = onScreenMenuBarAXRects()
         let hostApps = hostBundleIdentifiers.flatMap { identifier in
             NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
                 .filter { !$0.isTerminated }
         }
         guard !hostApps.isEmpty else {
+            clearCache()
             return FocusMenuBarAnchorSnapshot(
                 hostRunning: false,
                 accessibilityTrusted: AXIsProcessTrusted(),
-                focusSlotAXRects: []
+                focusSlotAXRects: [],
+                onScreenMenuBarAXRects: menuBarRects
             )
         }
         guard AXIsProcessTrusted() else {
+            clearCache()
             return FocusMenuBarAnchorSnapshot(
                 hostRunning: true,
                 accessibilityTrusted: false,
-                focusSlotAXRects: []
+                focusSlotAXRects: [],
+                onScreenMenuBarAXRects: menuBarRects
+            )
+        }
+
+        // Fast path: 2 AX IPC calls directly against the cached Focus element instead
+        // of traversing every item in the menu bar on every poll tick.
+        if let cached = readCachedRect(validHostPIDs: Set(hostApps.map(\.processIdentifier))) {
+            return FocusMenuBarAnchorSnapshot(
+                hostRunning: true,
+                accessibilityTrusted: true,
+                focusSlotAXRects: [cached.rect],
+                glyph: cached.glyph,
+                detectedSymbolName: cached.symbolName,
+                onScreenMenuBarAXRects: menuBarRects
             )
         }
 
         var rects: [CGRect] = []
+        var resolved: (glyph: FocusMenuBarGlyph, symbolName: String?) = (.unknown, nil)
         for app in hostApps {
-            let found = focusItemRects(for: app.processIdentifier)
-            if !found.isEmpty {
-                rects.append(contentsOf: found)
+            if let found = focusItem(for: app.processIdentifier) {
+                cache(element: found.element, hostPID: app.processIdentifier)
+                rects.append(found.rect)
+                resolved = focusGlyph(for: found.element)
                 break
             }
         }
+        if rects.isEmpty { clearCache() }
         return FocusMenuBarAnchorSnapshot(
             hostRunning: true,
             accessibilityTrusted: true,
-            focusSlotAXRects: rects
+            focusSlotAXRects: rects,
+            glyph: resolved.glyph,
+            detectedSymbolName: resolved.symbolName,
+            onScreenMenuBarAXRects: menuBarRects
         )
     }
 
-    private static func focusItemRects(for pid: pid_t) -> [CGRect] {
+    static func onScreenMenuBarAXRects() -> [CGRect]? {
+        guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]],
+              !windows.isEmpty else { return nil }
+        return windows.compactMap { window in
+            let owner = (window[kCGWindowOwnerName as String] as? String) ?? ""
+            guard owner == "Window Server" || owner == "MenuBarAgent",
+                  (window[kCGWindowLayer as String] as? Int) == 24,
+                  ((window[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 0) > 0.01,
+                  let bounds = window[kCGWindowBounds as String] as? [String: Any],
+                  let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary),
+                  rect.height >= 15, rect.height <= 64, rect.width >= 100 else {
+                return nil
+            }
+            return rect
+        }
+    }
+
+    private static func readCachedRect(
+        validHostPIDs: Set<pid_t>
+    ) -> (rect: CGRect, glyph: FocusMenuBarGlyph, symbolName: String?)? {
+        probeLock.lock()
+        let element = cachedElement
+        let pid = cachedHostPID
+        probeLock.unlock()
+        guard let element, validHostPIDs.contains(pid) else { return nil }
+        AXUIElementSetMessagingTimeout(element, elementTimeout)
+        guard stringAttribute(element, kAXIdentifierAttribute as CFString) == focusIdentifier,
+              let rect = rectAttribute(element),
+              rect.width > 4, rect.width < 120, rect.height > 4, rect.height < 60 else {
+            clearCache()
+            return nil
+        }
+        let resolved = focusGlyph(for: element)
+        return (rect, resolved.glyph, resolved.symbolName)
+    }
+
+    private static func focusGlyph(for element: AXUIElement) -> (glyph: FocusMenuBarGlyph, symbolName: String?) {
+        let info = glyphInfo(for: element)
+        let axGlyph = FocusMenuBarGlyph.resolve(labels: info.labels)
+        if axGlyph != .unknown { return (axGlyph, axGlyph.rawValue) }
+        var childrenValue: AnyObject?
+        if AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &childrenValue) == .success,
+           let children = childrenValue as? [AXUIElement] {
+            for child in children.prefix(4) {
+                AXUIElementSetMessagingTimeout(child, elementTimeout)
+                let childGlyph = FocusMenuBarGlyph.resolve(labels: glyphInfo(for: child).labels)
+                if childGlyph != .unknown { return (childGlyph, childGlyph.rawValue) }
+            }
+        }
+        // Opportunistic read-only lookup of the active Focus mode from DoNotDisturb DB.
+        if let dbResolved = readDoNotDisturbGlyph() {
+            return dbResolved
+        }
+        // macOS dims the inactive Focus crescent moon to ~0.45 alpha.
+        if let alpha = info.foregroundAlpha, alpha <= 0.6 {
+            return (.moon, FocusMenuBarGlyph.moon.rawValue)
+        }
+        return (.unknown, nil)
+    }
+
+    private static func glyphInfo(for element: AXUIElement) -> (labels: [String], foregroundAlpha: CGFloat?) {
+        var values: CFArray?
+        let attributes = [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute, kAXHelpAttribute,
+                          "AXLabel", "AXAttributedDescription", "AXImageDescription"] as CFArray
+        guard AXUIElementCopyMultipleAttributeValues(element, attributes, [], &values) == .success,
+              let results = values as? [AnyObject] else { return ([], nil) }
+        var labels: [String] = []
+        var alpha: CGFloat?
+        for value in results {
+            if let text = value as? String {
+                labels.append(text)
+            } else if let attributed = value as? NSAttributedString {
+                labels.append(attributed.string)
+                if alpha == nil, attributed.length > 0,
+                   let rawColor = attributed.attribute(NSAttributedString.Key("AXForegroundColor"), at: 0, effectiveRange: nil),
+                   CFGetTypeID(rawColor as CFTypeRef) == CGColor.typeID {
+                    // swiftlint:disable:next force_cast
+                    alpha = (rawColor as! CGColor).alpha
+                }
+            }
+        }
+        return (labels, alpha)
+    }
+
+    private static func readDoNotDisturbGlyph() -> (glyph: FocusMenuBarGlyph, symbolName: String?)? {
+        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/DoNotDisturb/DB")
+        let assertionsURL = dir.appendingPathComponent("Assertions.json")
+        let configsURL = dir.appendingPathComponent("ModeConfigurations.json")
+        guard let aAttrs = try? FileManager.default.attributesOfItem(atPath: assertionsURL.path),
+              let aMTime = aAttrs[.modificationDate] as? Date else {
+            return nil
+        }
+
+        probeLock.lock()
+        let needAssertions = cachedAssertionsMTime != aMTime
+        var activeModeID = cachedActiveModeID
+        var assertionsReadable = cachedAssertionsReadable
+        probeLock.unlock()
+
+        if needAssertions {
+            guard let data = try? Data(contentsOf: assertionsURL),
+                  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let entries = object["data"] as? [[String: Any]] else {
+                probeLock.lock()
+                cachedAssertionsMTime = aMTime
+                cachedAssertionsReadable = false
+                cachedActiveModeID = nil
+                probeLock.unlock()
+                return nil
+            }
+            activeModeID = entries
+                .compactMap { $0["storeAssertionRecords"] as? [[String: Any]] }
+                .flatMap { $0 }
+                .compactMap { ($0["assertionDetails"] as? [String: Any])?["assertionDetailsModeIdentifier"] as? String }
+                .last
+            assertionsReadable = true
+            probeLock.lock()
+            cachedAssertionsMTime = aMTime
+            cachedAssertionsReadable = true
+            cachedActiveModeID = activeModeID
+            probeLock.unlock()
+        }
+
+        guard assertionsReadable else { return nil }
+        guard let activeModeID else { return (.moon, FocusMenuBarGlyph.moon.rawValue) }
+
+        var modeMap: [String: (symbol: String, name: String)] = [:]
+        if let cAttrs = try? FileManager.default.attributesOfItem(atPath: configsURL.path),
+           let cMTime = cAttrs[.modificationDate] as? Date {
+            probeLock.lock()
+            let needModes = cachedModesMTime != cMTime
+            modeMap = cachedModeMap
+            probeLock.unlock()
+            if needModes,
+               let data = try? Data(contentsOf: configsURL),
+               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let entries = object["data"] as? [[String: Any]] {
+                var parsed: [String: (symbol: String, name: String)] = [:]
+                for entry in entries {
+                    guard let configs = entry["modeConfigurations"] as? [String: [String: Any]] else { continue }
+                    for (id, raw) in configs {
+                        guard let mode = raw["mode"] as? [String: Any],
+                              let symbol = mode["symbolImageName"] as? String else { continue }
+                        parsed[id] = (symbol, (mode["name"] as? String) ?? "")
+                    }
+                }
+                modeMap = parsed
+                probeLock.lock()
+                cachedModesMTime = cMTime
+                cachedModeMap = parsed
+                probeLock.unlock()
+            }
+        }
+
+        guard let mode = modeMap[activeModeID] else { return nil }
+        let matched = FocusMenuBarGlyph.resolve(labels: [mode.symbol, mode.name])
+        return (matched, mode.symbol)
+    }
+
+    private static func cache(element: AXUIElement, hostPID: pid_t) {
+        probeLock.lock()
+        cachedElement = element
+        cachedHostPID = hostPID
+        probeLock.unlock()
+    }
+
+    private static func clearCache() {
+        probeLock.lock()
+        cachedElement = nil
+        cachedHostPID = 0
+        probeLock.unlock()
+    }
+
+    private static func focusItem(for pid: pid_t) -> (element: AXUIElement, rect: CGRect)? {
         let application = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(application, elementTimeout)
         var extrasValue: AnyObject?
@@ -67,28 +277,28 @@ enum FocusMenuBarAnchorTracker {
         ) == .success,
               let extrasBar = extrasValue,
               CFGetTypeID(extrasBar) == AXUIElementGetTypeID() else {
-            return []
+            return nil
         }
-        var results: [CGRect] = []
+        var visitedNodes = 0
         // swiftlint:disable:next force_cast
-        collectFocusRects(in: extrasBar as! AXUIElement, depth: 0, into: &results)
-        return results
+        return findFocusElement(in: extrasBar as! AXUIElement, depth: 0, visitedNodes: &visitedNodes)
     }
 
-    private static func collectFocusRects(
+    private static func findFocusElement(
         in element: AXUIElement,
         depth: Int,
-        into results: inout [CGRect]
-    ) {
+        visitedNodes: inout Int
+    ) -> (element: AXUIElement, rect: CGRect)? {
+        guard visitedNodes < maxVisitedNodes else { return nil }
+        visitedNodes += 1
         AXUIElementSetMessagingTimeout(element, elementTimeout)
         if let identifier = stringAttribute(element, kAXIdentifierAttribute as CFString),
            identifier == focusIdentifier,
            let rect = rectAttribute(element),
            rect.width > 4, rect.width < 120, rect.height > 4, rect.height < 60 {
-            results.append(rect)
-            return
+            return (element, rect)
         }
-        guard depth < maxTraversalDepth else { return }
+        guard depth < maxTraversalDepth else { return nil }
         var childrenValue: AnyObject?
         guard AXUIElementCopyAttributeValue(
             element,
@@ -96,11 +306,12 @@ enum FocusMenuBarAnchorTracker {
             &childrenValue
         ) == .success,
               let children = childrenValue as? [AXUIElement] else {
-            return
+            return nil
         }
         for child in children {
-            collectFocusRects(in: child, depth: depth + 1, into: &results)
+            if let match = findFocusElement(in: child, depth: depth + 1, visitedNodes: &visitedNodes) { return match }
         }
+        return nil
     }
 
     private static func stringAttribute(_ element: AXUIElement, _ attribute: CFString) -> String? {

@@ -55,10 +55,12 @@ for required_file in \
     Sleep/Domain/SleepSchedule.swift \
     Sleep/Features/Focus/DopplerFocusApplicationProvider.swift \
     Sleep/Features/Focus/FocusApplicationWorkspace.swift \
+    Sleep/Features/Focus/FocusBackgroundThrottler.swift \
     Sleep/Features/Focus/FocusLowPowerModeCoordinator.swift \
     Sleep/Features/Focus/FocusPowerMonitor.swift \
     Sleep/Features/Focus/FocusSessionController.swift \
     Sleep/Features/Settings/HourAccessibilityElement.swift \
+    Sleep/Features/Settings/FocusApplicationResourceSort.swift \
     Sleep/Features/Settings/FocusApplicationSettingsSection.swift \
     Sleep/Features/Settings/HourTimelineGeometry.swift \
     Sleep/Features/Settings/HourTimelineView.swift \
@@ -79,9 +81,11 @@ for required_file in \
     Sleep/Features/SleepMode/Menu/SleepStatusItemGestureRecognizer.swift \
     Sleep/Features/SleepMode/Menu/SleepModeStrings.swift \
     Sleep/Features/SleepMode/StatusIcon/FocusMenuBarAnchorTracker.swift \
+    Sleep/Features/SleepMode/StatusIcon/FocusMenuBarBadgeArtwork.swift \
     Sleep/Features/SleepMode/StatusIcon/FocusMenuBarDockController.swift \
     Sleep/Features/SleepMode/StatusIcon/FocusMenuBarDockLayout.swift \
     Sleep/Features/SleepMode/StatusIcon/FocusMenuBarDockView.swift \
+    Sleep/Features/SleepMode/StatusIcon/FocusMenuBarGlyphPlacement.swift \
     Sleep/Features/SleepMode/StatusIcon/SleepModeIconFactory.swift \
     Sleep/Features/SleepMode/StatusIcon/SleepModeIconGlyphExtractor.swift \
     Sleep/Features/SleepMode/StatusIcon/SleepModeIconTimeline.swift \
@@ -103,6 +107,7 @@ for required_file in \
     Sleep/Platform/SystemSleep/SystemSleepPolicyStore.swift \
     Sleep/Platform/SystemSleep/SystemSleepPolicyController.swift \
     SleepTests/Domain/SleepScheduleTests.swift \
+    SleepTests/Features/Focus/FocusBackgroundThrottlerTests.swift \
     SleepTests/Features/Focus/FocusLowPowerModeCoordinatorTests.swift \
     SleepTests/Features/Focus/FocusSessionControllerTests.swift \
     SleepTests/Features/Settings/SleepScheduleCoordinatorPresetTests.swift \
@@ -185,9 +190,11 @@ Sleep/Domain/SleepPolicyError.swift
 Sleep/Domain/SleepSchedule.swift
 Sleep/Features/Focus/DopplerFocusApplicationProvider.swift
 Sleep/Features/Focus/FocusApplicationWorkspace.swift
+Sleep/Features/Focus/FocusBackgroundThrottler.swift
 Sleep/Features/Focus/FocusLowPowerModeCoordinator.swift
 Sleep/Features/Focus/FocusPowerMonitor.swift
 Sleep/Features/Focus/FocusSessionController.swift
+Sleep/Features/Settings/FocusApplicationResourceSort.swift
 Sleep/Features/Settings/FocusApplicationSettingsSection.swift
 Sleep/Features/Settings/HourAccessibilityElement.swift
 Sleep/Features/Settings/HourTimelineGeometry.swift
@@ -209,9 +216,11 @@ Sleep/Features/SleepMode/Menu/SleepMenuSystemEventObserver.swift
 Sleep/Features/SleepMode/Menu/SleepModeStrings.swift
 Sleep/Features/SleepMode/Menu/SleepStatusItemGestureRecognizer.swift
 Sleep/Features/SleepMode/StatusIcon/FocusMenuBarAnchorTracker.swift
+Sleep/Features/SleepMode/StatusIcon/FocusMenuBarBadgeArtwork.swift
 Sleep/Features/SleepMode/StatusIcon/FocusMenuBarDockController.swift
 Sleep/Features/SleepMode/StatusIcon/FocusMenuBarDockLayout.swift
 Sleep/Features/SleepMode/StatusIcon/FocusMenuBarDockView.swift
+Sleep/Features/SleepMode/StatusIcon/FocusMenuBarGlyphPlacement.swift
 Sleep/Features/SleepMode/StatusIcon/SleepModeIconFactory.swift
 Sleep/Features/SleepMode/StatusIcon/SleepModeIconGlyphExtractor.swift
 Sleep/Features/SleepMode/StatusIcon/SleepModeIconTimeline.swift
@@ -238,6 +247,7 @@ actual_application_sources=$(
     fail "unexpected application source layout"
 
 expected_test_sources='SleepTests/Domain/SleepScheduleTests.swift
+SleepTests/Features/Focus/FocusBackgroundThrottlerTests.swift
 SleepTests/Features/Focus/FocusLowPowerModeCoordinatorTests.swift
 SleepTests/Features/Focus/FocusSessionControllerTests.swift
 SleepTests/Features/Settings/SleepScheduleCoordinatorPresetTests.swift
@@ -288,7 +298,7 @@ service_management_imports=$(rg -l '^import ServiceManagement' Sleep || true)
 [ "$service_management_imports" = 'Sleep/Platform/LoginItem/LoginItemController.swift' ] ||
     fail "ServiceManagement is permitted only in the login-item wrapper"
 
-process_calls=$(rg -l --glob '*.swift' 'Process[[:space:]]*\(' Sleep || true)
+process_calls=$(rg -l --glob '*.swift' '\bProcess[[:space:]]*\(' Sleep || true)
 [ "$process_calls" = 'Sleep/Platform/SystemSleep/PMSetCommandExecutor.swift' ] ||
     fail "Process is permitted only in PMSetCommandExecutor.swift"
 

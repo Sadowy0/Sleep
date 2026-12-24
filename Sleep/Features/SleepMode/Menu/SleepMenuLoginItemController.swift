@@ -24,10 +24,13 @@ final class SleepMenuLoginItemController: NSObject {
         switch loginItemManager.currentStatus() {
         case .enabled:
             menuItem.state = .on
+            menuItem.toolTip = nil
         case .notRegistered:
             menuItem.state = .off
+            menuItem.toolTip = nil
         case .requiresApproval:
             menuItem.state = .mixed
+            menuItem.toolTip = SleepSettingsStrings.loginNeedsApproval
         }
     }
 

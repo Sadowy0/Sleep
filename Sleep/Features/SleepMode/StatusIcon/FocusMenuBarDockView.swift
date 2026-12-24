@@ -1,8 +1,39 @@
 import AppKit
 import QuartzCore
 
-/// Tiny sun indicator rendered inside the top-right hollow of the system Focus
-/// crescent moon when system sleep is disabled (`.preventSystemSleep`).
+/// Lets the user identify a Focus symbol when macOS exposes only a generic menu item.
+@MainActor
+final class FocusMenuBarGlyphMenu: NSObject {
+    static let shared = FocusMenuBarGlyphMenu()
+
+    func makeMenuItem() -> NSMenuItem {
+        let title = NSLocalizedString("sleep.focusBadge.placement", value: "Focus icon when undetected", comment: "")
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        let menu = NSMenu(title: title)
+        let selected = UserDefaults.standard.string(forKey: FocusMenuBarGlyphPreference.key) ?? ""
+        for glyph in [FocusMenuBarGlyph.unknown] + FocusMenuBarGlyph.allCases.filter({ $0 != .unknown }) {
+            let key = glyph == .unknown ? "sleep.focusBadge.automatic" : "sleep.focusBadge.symbol.\(glyph.rawValue)"
+            let name = glyph == .unknown ? "Automatic" : glyph.rawValue
+            let option = NSMenuItem(title: NSLocalizedString(key, value: name, comment: ""),
+                                    action: #selector(selectGlyph(_:)), keyEquivalent: "")
+            option.target = self
+            option.representedObject = glyph.rawValue
+            option.state = selected == glyph.rawValue ? .on : .off
+            if glyph != .unknown { option.image = FocusMenuBarGlyphPlacement.menuImage(for: glyph) }
+            menu.addItem(option)
+        }
+        item.submenu = menu
+        return item
+    }
+
+    @objc private func selectGlyph(_ sender: NSMenuItem) {
+        guard let value = sender.representedObject as? String else { return }
+        UserDefaults.standard.set(value, forKey: FocusMenuBarGlyphPreference.key)
+    }
+}
+
+/// Compact lightning bolt or clock indicator rendered inside the top-right
+/// hollow of the system Focus crescent moon.
 @MainActor
 final class FocusMenuBarBadgeView: NSView {
     enum ClickPresentation {
@@ -29,13 +60,14 @@ final class FocusMenuBarBadgeView: NSView {
     private var animationGeneration = 0
     nonisolated(unsafe) private var animationTimer: Timer?
 
-    static let animationFrameCount = 25
-    private static let showAnimationDuration: TimeInterval = 0.40
-    private static let hideAnimationDuration: TimeInterval = 0.22
-    static let badgeAnimationFrames: [NSImage] = (0..<animationFrameCount).map { index in
-        let progress = CGFloat(index) / CGFloat(animationFrameCount - 1)
-        return makeSunBadgeFrame(progress: progress)
-    }
+    static let animationFrameCount = FocusMenuBarBadgeArtwork.animationFrameCount
+    private static let clockShowAnimationDuration: TimeInterval = 0.40
+    private static let boltShowAnimationDuration: TimeInterval = 0.66
+    private static let hideAnimationDuration: TimeInterval = 0.24
+    static var badgeAnimationFrames: [NSImage] { FocusMenuBarBadgeArtwork.boltFrames }
+
+    private(set) var badgeStyle: FocusMenuBarBadgeStyle = .bolt
+    private var activeFrames: [NSImage] { FocusMenuBarBadgeArtwork.frames(for: badgeStyle) }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -43,7 +75,7 @@ final class FocusMenuBarBadgeView: NSView {
         layer?.cornerRadius = 4
         layer?.masksToBounds = true
         layer?.borderWidth = 0
-        iconView.image = Self.badgeAnimationFrames[0]
+        iconView.image = FocusMenuBarBadgeArtwork.boltFrames[0]
         iconView.imageScaling = .scaleProportionallyDown
         iconView.imageAlignment = .alignCenter
         iconView.isEditable = false
@@ -53,6 +85,23 @@ final class FocusMenuBarBadgeView: NSView {
         setAccessibilityLabel("Sleep")
         toolTip = SleepModeStrings.tooltipSleepOff
         updateChrome()
+    }
+
+    func setStyle(_ newStyle: FocusMenuBarBadgeStyle, policy: SleepPolicy? = .preventSystemSleep, animated: Bool) {
+        let baseTooltip = policy == .allowSystemSleep ? SleepModeStrings.tooltipSleepOn : SleepModeStrings.tooltipSleepOff
+        toolTip = (newStyle == .clock) ? "\(baseTooltip) (\(SleepSettingsStrings.scheduleTitle))" : baseTooltip
+        guard newStyle != badgeStyle else { return }
+        guard animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, currentFrameIndex > 0 else {
+            badgeStyle = newStyle
+            applyFrame(currentFrameIndex)
+            return
+        }
+        animateOut { [weak self] in
+            guard let self else { return }
+            self.badgeStyle = newStyle
+            self.applyFrame(0)
+            self.animateIn()
+        }
     }
 
     deinit {
@@ -77,10 +126,11 @@ final class FocusMenuBarBadgeView: NSView {
         }
         let startIndex = currentFrameIndex
         let fraction = Double(lastIndex - startIndex) / Double(lastIndex)
+        let fullDuration = badgeStyle == .bolt ? Self.boltShowAnimationDuration : Self.clockShowAnimationDuration
         startFrameAnimation(
             from: startIndex,
             to: lastIndex,
-            duration: max(Self.showAnimationDuration * fraction, 1.0 / 60.0),
+            duration: max(fullDuration * fraction, 1.0 / 60.0),
             generation: generation,
             completion: nil
         )
@@ -146,7 +196,7 @@ final class FocusMenuBarBadgeView: NSView {
     private func applyFrame(_ index: Int) {
         let clamped = min(max(index, 0), Self.animationFrameCount - 1)
         currentFrameIndex = clamped
-        iconView.image = Self.badgeAnimationFrames[clamped]
+        iconView.image = activeFrames[clamped]
     }
 
     override func layout() {
@@ -222,61 +272,12 @@ final class FocusMenuBarBadgeView: NSView {
         CATransaction.commit()
     }
 
-    static func makeSunBadgeImage() -> NSImage {
-        badgeAnimationFrames[animationFrameCount - 1]
+    static func makeBoltBadgeImage() -> NSImage {
+        FocusMenuBarBadgeArtwork.boltFrames[animationFrameCount - 1]
     }
 
-    static func makeSunBadgeFrame(progress: CGFloat) -> NSImage {
-        let size = FocusMenuBarDockLayout.badgePanelSize
-        let image = NSImage(size: size, flipped: true) { rect in
-            let center = NSPoint(x: rect.midX, y: rect.midY)
-            let discRadius: CGFloat = 1.6
-            let rayInner: CGFloat = 2.4
-            let rayOuter: CGFloat = 3.3
-            let discProgress = smoothPhase(progress, from: 0.0, to: 0.42)
-            if discProgress > 0.01 {
-                let radius = discRadius * discProgress
-                NSColor.black.setFill()
-                NSBezierPath(
-                    ovalIn: NSRect(
-                        x: center.x - radius,
-                        y: center.y - radius,
-                        width: radius * 2,
-                        height: radius * 2
-                    )
-                ).fill()
-            }
-            NSColor.black.setStroke()
-            for index in 0..<8 {
-                let start = 0.24 + CGFloat(index) * 0.08
-                let rayProgress = smoothPhase(progress, from: start, to: min(start + 0.20, 1.0))
-                guard rayProgress > 0.01 else { continue }
-                let angle = CGFloat(index) * (.pi / 4.0) - (.pi / 2.0)
-                let outer = rayInner + (rayOuter - rayInner) * rayProgress
-                let path = NSBezierPath()
-                path.lineWidth = 0.78 * (0.45 + 0.55 * rayProgress)
-                path.lineCapStyle = .round
-                path.move(to: NSPoint(
-                    x: center.x + cos(angle) * rayInner,
-                    y: center.y + sin(angle) * rayInner
-                ))
-                path.line(to: NSPoint(
-                    x: center.x + cos(angle) * outer,
-                    y: center.y + sin(angle) * outer
-                ))
-                path.stroke()
-            }
-            return true
-        }
-        image.isTemplate = true
-        return image
-    }
-
-    private static func smoothPhase(_ progress: CGFloat, from start: CGFloat, to end: CGFloat) -> CGFloat {
-        guard progress > start else { return 0 }
-        guard progress < end else { return 1 }
-        let t = (progress - start) / (end - start)
-        return t * t * (3 - 2 * t)
+    static func makeBoltBadgeFrame(progress: CGFloat) -> NSImage {
+        FocusMenuBarBadgeArtwork.makeBoltBadgeFrame(progress: progress)
     }
 }
 
@@ -305,13 +306,25 @@ final class FocusMenuBarDockPanel: NSPanel {
         panel.acceptsMouseMovedEvents = true
         panel.collectionBehavior = [
             .canJoinAllSpaces,
-            .stationary,
+            .transient,
             .ignoresCycle,
             .fullScreenAuxiliary
         ]
         panel.ignoresMouseEvents = false
         panel.contentView = contentView
         return panel
+    }
+
+    @MainActor
+    static func recreateIfStuck(_ existing: FocusMenuBarDockPanel, offSpaceSince: inout Date?, lastRecreateAt: inout Date) -> FocusMenuBarDockPanel? {
+        let now = Date()
+        if let since = offSpaceSince, now.timeIntervalSince(since) >= 0.45, now.timeIntervalSince(lastRecreateAt) >= 1.5 {
+            lastRecreateAt = now; offSpaceSince = nil
+            existing.orderOut(nil); existing.close()
+            return nil
+        }
+        if offSpaceSince == nil { offSpaceSince = now }
+        return existing
     }
 
     static func currentMenuBarAppearance() -> NSAppearance? {

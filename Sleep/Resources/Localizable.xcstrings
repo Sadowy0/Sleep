@@ -1,6 +1,180 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "sleep.focusBadge.placement": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Focus icon when undetected" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Ikona Focus przy braku rozpoznania" } }
+      }
+    },
+    "sleep.focusBadge.symbol.bed.double": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Bed outline" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Kontur łóżka" } }
+      }
+    },
+    "sleep.focusBadge.symbol.book.closed": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Closed book outline" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Kontur zamkniętej książki" } }
+      }
+    },
+    "sleep.focusBadge.automatic": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Automatic" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Automatycznie" } }
+      }
+    },
+    "sleep.focusBadge.symbol.moon.fill": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Moon" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Księżyc" } }
+      }
+    },
+    "sleep.focusBadge.symbol.bed.double.fill": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Bed" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Łóżko" } }
+      }
+    },
+    "sleep.focusBadge.symbol.briefcase.fill": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Briefcase" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Teczka" } }
+      }
+    },
+    "sleep.focusBadge.symbol.person.fill": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Person" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Osoba" } }
+      }
+    },
+    "sleep.focusBadge.symbol.car.fill": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Car" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Samochód" } }
+      }
+    },
+    "sleep.focusBadge.symbol.figure.run": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Running" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Bieganie" } }
+      }
+    },
+    "sleep.focusBadge.symbol.book.fill": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Book" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Książka" } }
+      }
+    },
+    "sleep.focusBadge.symbol.gamecontroller.fill": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Game controller" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Kontroler gier" } }
+      }
+    },
+    "sleep.focusBadge.symbol.mind.and.body": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Mind and body" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Uważność" } }
+      }
+    },
+    "sleep.focusBadge.symbol.apple.mindfulness": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Mindfulness" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Uważność" } }
+      }
+    },
+    "sleep.focusBadge.symbol.figure.mind.and.body": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Mindfulness figure" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Postać uważności" } }
+      }
+    },
+    "sleep.focusBadge.symbol.rocket.fill": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Rocket" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Rakieta" } }
+      }
+    },
+    "sleep.focusBadge.symbol.person.lanyardcard.fill": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Work badge" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Identyfikator" } }
+      }
+    },
+    "sleep.focusBadge.symbol.lanyardcard.fill": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Lanyard card" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Karta na smyczy" } }
+      }
+    },
+    "sleep.focusBadge.symbol.moon": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Moon outline" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Kontur księżyca" } }
+      }
+    },
+    "sleep.focusBadge.symbol.book.closed.fill": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Closed book" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Zamknięta książka" } }
+      }
+    },
+    "sleep.focusBadge.symbol.camera.macro": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Macro" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Makro" } }
+      }
+    },
+    "sleep.focusBadge.symbol.bubbles.and.sparkles.fill": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Bubbles" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Bańki" } }
+      }
+    },
+    "sleep.focusBadge.symbol.person.text.rectangle.fill": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Person card" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Karta osoby" } }
+      }
+    },
+    "sleep.focusBadge.symbol.bicycle": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Bicycle" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Rower" } }
+      }
+    },
+    "sleep.focusBadge.symbol.theatermasks.fill": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Theater masks" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Maski teatralne" } }
+      }
+    },
+    "sleep.focusBadge.symbol.tortoise.fill": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Tortoise" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Żółw" } }
+      }
+    },
+    "sleep.focusBadge.symbol.laptopcomputer": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Laptop" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Laptop" } }
+      }
+    },
+    "sleep.focusBadge.symbol.graduationcap.fill": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Graduation cap" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Czapka absolwenta" } }
+      }
+    },
+    "sleep.focusBadge.symbol.tv.fill": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "TV" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Telewizor" } }
+      }
+    },
     "sleep.error.message": {
       "localizations": {
         "en": {
@@ -2508,6 +2682,188 @@
         "pt-BR": { "stringUnit": { "state": "translated", "value": "O foco termina quando %@ é fechado." } },
         "uk": { "stringUnit": { "state": "translated", "value": "Фокус завершується, коли %@ закривається." } },
         "ja": { "stringUnit": { "state": "translated", "value": "%@ を閉じると集中セッションが終了します。" } }
+      }
+    },
+    "sleep.settings.focusApplication.selectedMultiple": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Focus ends when %@ close." } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Sesja kończy się po zamknięciu: %@." } },
+        "de": { "stringUnit": { "state": "translated", "value": "Der Fokus endet, wenn %@ geschlossen werden." } },
+        "es": { "stringUnit": { "state": "translated", "value": "El enfoque termina cuando se cierran %@." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Le focus se termine lorsque %@ se ferment." } },
+        "it": { "stringUnit": { "state": "translated", "value": "La sessione termina quando %@ vengono chiuse." } },
+        "pt-BR": { "stringUnit": { "state": "translated", "value": "O foco termina quando %@ fecham." } },
+        "uk": { "stringUnit": { "state": "translated", "value": "Фокус завершується після закриття: %@." } },
+        "ja": { "stringUnit": { "state": "translated", "value": "%@ をすべて閉じると集中セッションが終了します。" } }
+      }
+    },
+    "sleep.settings.focusApplication.backgroundSummary": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Background apps in low-energy mode: %d." } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Aplikacje w tle w trybie oszczędnym: %d." } },
+        "de": { "stringUnit": { "state": "translated", "value": "Hintergrund-Apps im Energiesparmodus: %d." } },
+        "es": { "stringUnit": { "state": "translated", "value": "Apps en segundo plano en bajo consumo: %d." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Apps en arrière-plan en économie d’énergie : %d." } },
+        "it": { "stringUnit": { "state": "translated", "value": "App in background in modalità risparmio: %d." } },
+        "pt-BR": { "stringUnit": { "state": "translated", "value": "Apps em segundo plano em modo econômico: %d." } },
+        "uk": { "stringUnit": { "state": "translated", "value": "Фонові програми в енергоощадному режимі: %d." } },
+        "ja": { "stringUnit": { "state": "translated", "value": "バックグラウンド省電力モードのアプリ: %d 件。" } }
+      }
+    },
+    "sleep.settings.focusApplication.backgroundThreadsSummary": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Background apps in low-energy mode: %d (%d threads)." } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Aplikacje w tle w trybie oszczędnym: %d (%d wątków)." } },
+        "de": { "stringUnit": { "state": "translated", "value": "Hintergrund-Apps im Energiesparmodus: %d (%d Threads)." } },
+        "es": { "stringUnit": { "state": "translated", "value": "Apps en segundo plano en bajo consumo: %d (%d hilos)." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Apps en arrière-plan en économie d’énergie : %d (%d threads)." } },
+        "it": { "stringUnit": { "state": "translated", "value": "App in background in modalità risparmio: %d (%d thread)." } },
+        "pt-BR": { "stringUnit": { "state": "translated", "value": "Apps em segundo plano em modo econômico: %d (%d threads)." } },
+        "uk": { "stringUnit": { "state": "translated", "value": "Фонові програми в енергоощадному режимі: %d (%d потоків)." } },
+        "ja": { "stringUnit": { "state": "translated", "value": "バックグラウンド省電力モード: %d 件（%d スレッド）。" } }
+      }
+    },
+    "sleep.settings.focusApplication.waiting": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Waiting for %@ to open." } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Oczekiwanie na uruchomienie %@." } },
+        "de": { "stringUnit": { "state": "translated", "value": "Warten, bis %@ geöffnet wird." } },
+        "es": { "stringUnit": { "state": "translated", "value": "Esperando a que se abra %@." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "En attente de l’ouverture de %@." } },
+        "it": { "stringUnit": { "state": "translated", "value": "In attesa dell’apertura di %@." } },
+        "pt-BR": { "stringUnit": { "state": "translated", "value": "Aguardando %@ abrir." } },
+        "uk": { "stringUnit": { "state": "translated", "value": "Очікування запуску %@." } },
+        "ja": { "stringUnit": { "state": "translated", "value": "%@ の起動を待機中。" } }
+      }
+    },
+    "sleep.settings.focusApplication.pausedSleepOn": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Paused while system sleep is on (%@)." } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Wstrzymano — uśpienie systemu włączone (%@)." } },
+        "de": { "stringUnit": { "state": "translated", "value": "Pausiert, solange der Ruhezustand aktiv ist (%@)." } },
+        "es": { "stringUnit": { "state": "translated", "value": "En pausa mientras el reposo está activo (%@)." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "En pause tant que la veille est active (%@)." } },
+        "it": { "stringUnit": { "state": "translated", "value": "In pausa finché lo stop è attivo (%@)." } },
+        "pt-BR": { "stringUnit": { "state": "translated", "value": "Pausado enquanto o repouso está ativo (%@)." } },
+        "uk": { "stringUnit": { "state": "translated", "value": "Призупинено, доки сон увімкнено (%@)." } },
+        "ja": { "stringUnit": { "state": "translated", "value": "スリープ有効中は一時停止中（%@）。" } }
+      }
+    },
+    "sleep.settings.focusApplication.pausedBattery": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Paused while battery is low (%@)." } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Wstrzymano — niski poziom baterii (%@)." } },
+        "de": { "stringUnit": { "state": "translated", "value": "Pausiert bei niedrigem Akkustand (%@)." } },
+        "es": { "stringUnit": { "state": "translated", "value": "En pausa por batería baja (%@)." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "En pause, batterie faible (%@)." } },
+        "it": { "stringUnit": { "state": "translated", "value": "In pausa per batteria scarica (%@)." } },
+        "pt-BR": { "stringUnit": { "state": "translated", "value": "Pausado devido à bateria fraca (%@)." } },
+        "uk": { "stringUnit": { "state": "translated", "value": "Призупинено через низький заряд (%@)." } },
+        "ja": { "stringUnit": { "state": "translated", "value": "バッテリー残量低下のため一時停止中（%@）。" } }
+      }
+    },
+    "sleep.settings.focusApplication.pausedThermal": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Paused while Mac cools down (%@)." } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Wstrzymano — Mac się chłodzi (%@)." } },
+        "de": { "stringUnit": { "state": "translated", "value": "Pausiert, während der Mac abkühlt (%@)." } },
+        "es": { "stringUnit": { "state": "translated", "value": "En pausa mientras el Mac se enfría (%@)." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "En pause pendant le refroidissement (%@)." } },
+        "it": { "stringUnit": { "state": "translated", "value": "In pausa mentre il Mac si raffredda (%@)." } },
+        "pt-BR": { "stringUnit": { "state": "translated", "value": "Pausado enquanto o Mac esfria (%@)." } },
+        "uk": { "stringUnit": { "state": "translated", "value": "Призупинено під час охолодження Mac (%@)." } },
+        "ja": { "stringUnit": { "state": "translated", "value": "Mac 冷却中のため一時停止中（%@）。" } }
+      }
+    },
+    "sleep.settings.focusApplication.statusActive": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "%@ · Active" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "%@ · Aktywny" } },
+        "de": { "stringUnit": { "state": "translated", "value": "%@ · Aktiv" } },
+        "es": { "stringUnit": { "state": "translated", "value": "%@ · Activo" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ · Actif" } },
+        "it": { "stringUnit": { "state": "translated", "value": "%@ · Attivo" } },
+        "pt-BR": { "stringUnit": { "state": "translated", "value": "%@ · Ativo" } },
+        "uk": { "stringUnit": { "state": "translated", "value": "%@ · Активно" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "%@ · 有効" } }
+      }
+    },
+    "sleep.settings.focusApplication.statusPausedApps": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "%@ · %d paused" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "%@ · %d w tle" } },
+        "de": { "stringUnit": { "state": "translated", "value": "%@ · %d pausiert" } },
+        "es": { "stringUnit": { "state": "translated", "value": "%@ · %d en pausa" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ · %d en pause" } },
+        "it": { "stringUnit": { "state": "translated", "value": "%@ · %d in pausa" } },
+        "pt-BR": { "stringUnit": { "state": "translated", "value": "%@ · %d em pausa" } },
+        "uk": { "stringUnit": { "state": "translated", "value": "%@ · %d у фоні" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "%@ · %d 件省電力" } }
+      }
+    },
+    "sleep.settings.focusApplication.statusPausedThreads": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "%@ · %d paused · %d threads" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "%@ · %d w tle · %d wątków" } },
+        "de": { "stringUnit": { "state": "translated", "value": "%@ · %d im E-Core · %d Threads" } },
+        "es": { "stringUnit": { "state": "translated", "value": "%@ · %d en pausa · %d hilos" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ · %d en pause · %d threads" } },
+        "it": { "stringUnit": { "state": "translated", "value": "%@ · %d in pausa · %d thread" } },
+        "pt-BR": { "stringUnit": { "state": "translated", "value": "%@ · %d em pausa · %d threads" } },
+        "uk": { "stringUnit": { "state": "translated", "value": "%@ · %d у фоні · %d потоків" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "%@ · %d 件 · %d スレッド" } }
+      }
+    },
+    "sleep.settings.focusApplication.statusWaiting": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "%@ · Waiting to launch" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "%@ · Oczekuje na start" } },
+        "de": { "stringUnit": { "state": "translated", "value": "%@ · Wartet auf Start" } },
+        "es": { "stringUnit": { "state": "translated", "value": "%@ · Esperando inicio" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ · En attente" } },
+        "it": { "stringUnit": { "state": "translated", "value": "%@ · In attesa di avvio" } },
+        "pt-BR": { "stringUnit": { "state": "translated", "value": "%@ · Aguardando abrir" } },
+        "uk": { "stringUnit": { "state": "translated", "value": "%@ · Очікує запуску" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "%@ · 起動待機中" } }
+      }
+    },
+    "sleep.settings.focusApplication.statusSleepOn": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "%@ · Paused (sleep on)" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "%@ · Pauza (uśpienie wł.)" } },
+        "de": { "stringUnit": { "state": "translated", "value": "%@ · Pausiert (Ruhezustand)" } },
+        "es": { "stringUnit": { "state": "translated", "value": "%@ · Pausa (reposo activo)" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ · Pause (veille active)" } },
+        "it": { "stringUnit": { "state": "translated", "value": "%@ · Pausa (stop attivo)" } },
+        "pt-BR": { "stringUnit": { "state": "translated", "value": "%@ · Pausa (repouso ativo)" } },
+        "uk": { "stringUnit": { "state": "translated", "value": "%@ · Пауза (сон увімк.)" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "%@ · 一時停止（スリープ有効）" } }
+      }
+    },
+    "sleep.settings.focusApplication.statusLowBattery": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "%@ · Paused (low battery)" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "%@ · Pauza (niska bateria)" } },
+        "de": { "stringUnit": { "state": "translated", "value": "%@ · Pausiert (Akku niedrig)" } },
+        "es": { "stringUnit": { "state": "translated", "value": "%@ · Pausa (batería baja)" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ · Pause (batterie faible)" } },
+        "it": { "stringUnit": { "state": "translated", "value": "%@ · Pausa (batteria scarica)" } },
+        "pt-BR": { "stringUnit": { "state": "translated", "value": "%@ · Pausa (bateria fraca)" } },
+        "uk": { "stringUnit": { "state": "translated", "value": "%@ · Пауза (низький заряд)" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "%@ · 一時停止（残量低下）" } }
+      }
+    },
+    "sleep.settings.focusApplication.statusThermal": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "%@ · Paused (cooling down)" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "%@ · Pauza (chłodzenie)" } },
+        "de": { "stringUnit": { "state": "translated", "value": "%@ · Pausiert (Kühlung)" } },
+        "es": { "stringUnit": { "state": "translated", "value": "%@ · Pausa (enfriando)" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ · Pause (refroidissement)" } },
+        "it": { "stringUnit": { "state": "translated", "value": "%@ · Pausa (raffreddamento)" } },
+        "pt-BR": { "stringUnit": { "state": "translated", "value": "%@ · Pausa (esfriando)" } },
+        "uk": { "stringUnit": { "state": "translated", "value": "%@ · Пауза (охолодження)" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "%@ · 一時停止（冷却中）" } }
       }
     },
     "sleep.settings.focusApplication.hideOthers": {

@@ -174,6 +174,8 @@ final class SleepMenuController: NSObject, NSMenuDelegate, SleepMenuSystemEventO
             guard renderedMenuPresentation != .settings else { return }
             menu.removeAllItems()
             populateSettingsMenu?(menu)
+            menu.addItem(.separator())
+            menu.addItem(FocusMenuBarGlyphMenu.shared.makeMenuItem())
             if let dockController, !dockController.isAccessibilityTrusted {
                 if !menu.items.isEmpty { menu.addItem(.separator()) }
                 let axItem = NSMenuItem(title: "Enable Focus Dock (Accessibility)…", action: #selector(openAccessibilityForFocusDock), keyEquivalent: "")
@@ -232,6 +234,10 @@ final class SleepMenuController: NSObject, NSMenuDelegate, SleepMenuSystemEventO
     }
 
     @objc func quitApp() { NSApp.terminate(nil) }
+
+    func updateScheduleEnabled(_ enabled: Bool) {
+        dockController?.updateScheduleEnabled(enabled)
+    }
 
     @objc private func openAccessibilityForFocusDock() {
         dockController?.openAccessibilitySettings()

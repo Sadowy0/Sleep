@@ -28,10 +28,12 @@ final class SleepMenuControllerTests: XCTestCase {
         XCTAssertNil(statusItem.menu)
         let items = controller.settingsMenuItems
         XCTAssertEqual(populateCount, 1)
-        XCTAssertEqual(items.count, 3)
+        XCTAssertEqual(items.count, 5)
         XCTAssertEqual(items[0].title, SleepSettingsStrings.focusApplicationTitle)
         XCTAssertTrue(items[1].isSeparatorItem)
         XCTAssertEqual(items[2].title, SleepSettingsStrings.scheduleTitle)
+        XCTAssertTrue(items[3].isSeparatorItem)
+        XCTAssertNotNil(items[4].submenu)
         XCTAssertFalse(items.contains { $0.title == SleepModeStrings.turnOnSleep })
         XCTAssertFalse(items.contains { $0.title == SleepModeStrings.turnOffSleep })
         XCTAssertFalse(items.contains { $0.title == SleepModeStrings.settings })

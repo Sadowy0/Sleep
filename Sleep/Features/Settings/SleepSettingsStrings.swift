@@ -115,6 +115,83 @@ enum SleepSettingsStrings {
         String(localized: "sleep.settings.focusApplication.selected", defaultValue: "Focus ends when %@ closes.")
     }
 
+    static var focusApplicationsSelected: String {
+        String(localized: "sleep.settings.focusApplication.selectedMultiple", defaultValue: "Focus ends when %@ close.")
+    }
+
+    static var focusBackgroundSummary: String {
+        String(
+            localized: "sleep.settings.focusApplication.backgroundSummary",
+            defaultValue: "Background apps in low-energy mode: %d."
+        )
+    }
+
+    static var focusBackgroundThreadsSummary: String {
+        String(
+            localized: "sleep.settings.focusApplication.backgroundThreadsSummary",
+            defaultValue: "Background apps in low-energy mode: %d (%d threads)."
+        )
+    }
+
+    static var focusWaitingForApp: String {
+        String(
+            localized: "sleep.settings.focusApplication.waiting",
+            defaultValue: "Waiting for %@ to open."
+        )
+    }
+
+    static var focusPausedSleepOn: String {
+        String(
+            localized: "sleep.settings.focusApplication.pausedSleepOn",
+            defaultValue: "Paused while system sleep is on (%@)."
+        )
+    }
+
+    static var focusPausedBattery: String {
+        String(
+            localized: "sleep.settings.focusApplication.pausedBattery",
+            defaultValue: "Paused while battery is low (%@)."
+        )
+    }
+
+    static var focusPausedThermal: String {
+        String(
+            localized: "sleep.settings.focusApplication.pausedThermal",
+            defaultValue: "Paused while Mac cools down (%@)."
+        )
+    }
+
+    static var focusStatusActive: String {
+        String(localized: "sleep.settings.focusApplication.statusActive", defaultValue: "%@ · Active")
+    }
+
+    static var focusStatusPausedApps: String {
+        String(localized: "sleep.settings.focusApplication.statusPausedApps", defaultValue: "%@ · %d paused")
+    }
+
+    static var focusStatusPausedThreads: String {
+        String(
+            localized: "sleep.settings.focusApplication.statusPausedThreads",
+            defaultValue: "%@ · %d paused · %d threads"
+        )
+    }
+
+    static var focusStatusWaiting: String {
+        String(localized: "sleep.settings.focusApplication.statusWaiting", defaultValue: "%@ · Waiting to launch")
+    }
+
+    static var focusStatusSleepOn: String {
+        String(localized: "sleep.settings.focusApplication.statusSleepOn", defaultValue: "%@ · Paused (sleep on)")
+    }
+
+    static var focusStatusLowBattery: String {
+        String(localized: "sleep.settings.focusApplication.statusLowBattery", defaultValue: "%@ · Paused (low battery)")
+    }
+
+    static var focusStatusThermal: String {
+        String(localized: "sleep.settings.focusApplication.statusThermal", defaultValue: "%@ · Paused (cooling down)")
+    }
+
     static var focusHideOtherApplications: String {
         String(localized: "sleep.settings.focusApplication.hideOthers", defaultValue: "Hide other apps")
     }

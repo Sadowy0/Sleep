@@ -5,8 +5,8 @@ import OSLog
 
 /// Docks Sleep's interaction onto the macOS system Focus menu-bar icon:
 /// scrolling on Focus toggles sleep policy; when system sleep is disabled
-/// (`.preventSystemSleep`), a tiny sun badge appears in the top-right hollow
-/// of the Focus moon and opens Sleep's settings menu directly.
+/// (`.preventSystemSleep`), a compact lightning bolt badge (or clock badge
+/// when Daily Schedule is on) appears in the top-right hollow of the Focus moon.
 @MainActor
 final class FocusMenuBarDockController {
     var onDockStateChanged: (@MainActor (Bool) -> Void)?
@@ -17,8 +17,15 @@ final class FocusMenuBarDockController {
     private(set) var isDocked = false
     private var hasEverDocked = false
     private var currentPolicy: SleepPolicy?
+    private var isScheduleEnabled = false
+    private var isPollingPaused = false
+    private var isStopped = false
     private var currentFocusAXRect: CGRect?
     private var currentFocusAppKitRect: CGRect?
+    private var currentFocusGlyph: FocusMenuBarGlyph = .unknown
+    private var currentFocusSymbolName: String?
+    private var panelOffSpaceSince: Date?
+    private var lastPanelRecreateAt: Date = .distantPast
     private var pendingSlotRect: CGRect?
     private var pendingSince: Date = .distantPast
     private var pendingConfirmTicks = 0
@@ -26,11 +33,14 @@ final class FocusMenuBarDockController {
     private var isHidingBadge = false
     private var panel: FocusMenuBarDockPanel?
     private var badgeView: FocusMenuBarBadgeView?
+    private var cachedMenuBarAppearance: NSAppearance?
     nonisolated(unsafe) private var pollTimer: Timer?
+    private let probeQueue = DispatchQueue(label: "io.github.sadowy0.sleep.focus-dock-probe", qos: .background)
     nonisolated(unsafe) private var globalScrollMonitor: Any?
     nonisolated(unsafe) private var workspaceObservers: [NSObjectProtocol] = []
     nonisolated(unsafe) private var screenObserver: NSObjectProtocol?
     nonisolated(unsafe) private var appearanceObserver: NSObjectProtocol?
+    nonisolated(unsafe) private var focusObservers: [NSObjectProtocol] = []
     private var scrollRecognizer = SleepStatusItemScrollRecognizer(activationDistance: 10)
     private var probeInFlight = false
     private var missingAnchorTicks = 0
@@ -38,123 +48,134 @@ final class FocusMenuBarDockController {
     private var lastLoggedState: String?
     private let logger = Logger(subsystem: "io.github.sadowy0.sleep", category: "FocusDock")
 
-    private static let pollInterval: TimeInterval = 0.18
+    private static let settlePollInterval: TimeInterval = 0.18
+    private static let idleDockedPollInterval: TimeInterval = 1.5
+    private static let missingPollInterval: TimeInterval = 0.6
     private static let revealSettleDelay: TimeInterval = 0.26
     private static let revealConfirmTicks = 2
-    private static let restoreAfterMissingTicks = 55
+    private static let restoreAfterMissingTicks = 17
 
     var isAccessibilityTrusted: Bool { AXIsProcessTrusted() }
 
     func promptForAccessibilityIfNeeded(force: Bool = false) {
-        guard !AXIsProcessTrusted() else { return }
-        guard force || !didPromptForAccessibility else { return }
+        guard !AXIsProcessTrusted(), force || !didPromptForAccessibility else { return }
         didPromptForAccessibility = true
-        let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
-        _ = AXIsProcessTrustedWithOptions(options)
+        _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
     }
-
     func openAccessibilitySettings() {
         promptForAccessibilityIfNeeded(force: true)
-        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") else { return }
-        NSWorkspace.shared.open(url)
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
     }
-
     func start() {
-        installObservers()
-        installScrollMonitor()
-        promptForAccessibilityIfNeeded()
-        requestProbe()
-        let timer = Timer(timeInterval: Self.pollInterval, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.requestProbe() }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        pollTimer = timer
+        isStopped = false; isPollingPaused = false
+        installObservers(); installScrollMonitor(); promptForAccessibilityIfNeeded()
+        requestProbe(); scheduleNextProbe()
     }
-
-    func stop() {
+    private func scheduleNextProbe() {
         pollTimer?.invalidate()
-        pollTimer = nil
-        if let globalScrollMonitor {
-            NSEvent.removeMonitor(globalScrollMonitor)
-            self.globalScrollMonitor = nil
-        }
-        revealGeneration += 1
-        hasEverDocked = false
-        currentFocusAXRect = nil
-        currentFocusAppKitRect = nil
-        hideBadgePanel(reason: "stopped")
-        setDocked(false)
+        guard !isStopped, !isPollingPaused else { pollTimer = nil; return }
+        let interval = pendingSlotRect != nil ? Self.settlePollInterval : (currentFocusAXRect != nil ? Self.idleDockedPollInterval : Self.missingPollInterval)
+        let timer = Timer(timeInterval: interval, repeats: false) { [weak self] _ in Task { @MainActor in self?.requestProbe() } }
+        timer.tolerance = interval * 0.25; RunLoop.main.add(timer, forMode: .common); pollTimer = timer
     }
-
+    func stop() {
+        isStopped = true; pollTimer?.invalidate(); pollTimer = nil
+        if let globalScrollMonitor { NSEvent.removeMonitor(globalScrollMonitor); self.globalScrollMonitor = nil }
+        revealGeneration += 1; hasEverDocked = false; currentFocusAXRect = nil; currentFocusAppKitRect = nil
+        hideBadgePanel(reason: "stopped"); setDocked(false)
+    }
     deinit {
         pollTimer?.invalidate()
         if let globalScrollMonitor { NSEvent.removeMonitor(globalScrollMonitor) }
-        let center = NSWorkspace.shared.notificationCenter
-        workspaceObservers.forEach(center.removeObserver)
+        workspaceObservers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
-        if let appearanceObserver {
-            DistributedNotificationCenter.default().removeObserver(appearanceObserver)
-        }
+        if let appearanceObserver { DistributedNotificationCenter.default().removeObserver(appearanceObserver) }
+        focusObservers.forEach(DistributedNotificationCenter.default().removeObserver)
     }
 
     func updatePolicy(_ policy: SleepPolicy?) {
         let previous = currentPolicy
         currentPolicy = policy
-        if FocusMenuBarDockLayout.shouldShowBadge(for: policy) {
+        syncBadge(animated: previous != policy)
+    }
+
+    func updateScheduleEnabled(_ enabled: Bool) {
+        guard isScheduleEnabled != enabled else { return }
+        isScheduleEnabled = enabled
+        syncBadge(animated: true)
+    }
+
+    private func syncBadge(animated: Bool) {
+        if let desiredStyle = FocusMenuBarDockLayout.badgeStyle(for: currentPolicy, scheduleEnabled: isScheduleEnabled) {
             if isDocked, let slot = currentFocusAppKitRect {
-                let fade = previous != policy
-                showOrPositionBadge(for: slot, revealFadeIn: fade)
+                showOrPositionBadge(for: slot, style: desiredStyle, revealFadeIn: animated && panel?.isVisible != true)
+            } else {
+                badgeView?.setStyle(desiredStyle, policy: currentPolicy, animated: false)
             }
         } else if !isMenuOpen() {
-            hideBadgePanel(reason: "policyAllowSleep", animated: previous != policy)
+            hideBadgePanel(reason: "policyAllowSleep", animated: animated)
         }
     }
 
     func handleMenuDidClose() {
         badgeView?.isMenuHighlighted = false
-        if !FocusMenuBarDockLayout.shouldShowBadge(for: currentPolicy) {
+        if FocusMenuBarDockLayout.badgeStyle(for: currentPolicy, scheduleEnabled: isScheduleEnabled) == nil {
             hideBadgePanel(reason: "menuClosedAllowSleep", animated: true)
         }
     }
 
     func requestProbe() {
-        guard !probeInFlight else { return }
+        guard !probeInFlight, !isStopped, !isPollingPaused else { return }
         probeInFlight = true
-        Task { @MainActor [weak self] in
-            let snapshot = await Task.detached(priority: .utility) {
-                FocusMenuBarAnchorTracker.probe()
-            }.value
-            guard let self else { return }
-            self.probeInFlight = false
-            self.apply(snapshot)
+        probeQueue.async { [weak self] in
+            let snapshot = FocusMenuBarAnchorTracker.probe()
+            DispatchQueue.main.async {
+                guard let self, !self.isStopped else { return }
+                self.probeInFlight = false
+                self.apply(snapshot)
+                self.scheduleNextProbe()
+            }
         }
     }
 
     private func installObservers() {
         let center = NSWorkspace.shared.notificationCenter
-        let names: [Notification.Name] = [
-            NSWorkspace.didLaunchApplicationNotification,
-            NSWorkspace.didTerminateApplicationNotification,
-            NSWorkspace.activeSpaceDidChangeNotification
+        let wakeNames: [Notification.Name] = [
+            NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification,
+            NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.screensDidWakeNotification,
+            NSWorkspace.didWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification
         ]
-        workspaceObservers = names.map { name in
+        workspaceObservers = wakeNames.map { name in
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in self?.requestProbe() }
+                Task { @MainActor in self?.isPollingPaused = false; self?.requestProbe() }
             }
         }
-        screenObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.didChangeScreenParametersNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
+        for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
+            workspaceObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.isPollingPaused = true; self.pollTimer?.invalidate(); self.pollTimer = nil
+                    self.hideBadgePanel(reason: "systemInactive")
+                }
+            })
+        }
+        screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.requestProbe() }
         }
-        appearanceObserver = DistributedNotificationCenter.default().addObserver(
-            forName: Notification.Name("AppleInterfaceThemeChangedNotification"),
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in self?.badgeView?.applyMenuBarAppearance() }
+        let distributed = DistributedNotificationCenter.default()
+        appearanceObserver = distributed.addObserver(forName: Notification.Name("AppleInterfaceThemeChangedNotification"), object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.cachedMenuBarAppearance = FocusMenuBarDockPanel.currentMenuBarAppearance()
+                self.badgeView?.applyMenuBarAppearance(self.cachedMenuBarAppearance)
+            }
+        }
+        focusObservers = ["_NSDoNotDisturbEnabledNotification", "_NSDoNotDisturbDisabledNotification"].map { raw in
+            distributed.addObserver(forName: Notification.Name(raw), object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.requestProbe() }
+            }
         }
     }
 
@@ -164,30 +185,25 @@ final class FocusMenuBarDockController {
             MainActor.assumeIsolated { self?.handleScroll(event) }
         }
     }
-
     private func handleScroll(_ event: NSEvent) {
-        guard isDocked, !isMenuOpen(), let focusSlot = currentFocusAppKitRect else {
-            scrollRecognizer.reset()
-            return
+        guard !isMenuOpen(), let focusSlot = currentFocusAppKitRect, isDocked else {
+            scrollRecognizer.reset(); return
         }
-        guard FocusMenuBarDockLayout.scrollHitRect(for: focusSlot).contains(NSEvent.mouseLocation) else {
-            scrollRecognizer.reset()
-            return
+        let offset = FocusMenuBarGlyphPlacement.offset(for: currentFocusSymbolName, fallbackGlyph: currentFocusGlyph)
+        guard FocusMenuBarDockLayout.scrollHitRect(for: focusSlot, offset: offset).contains(NSEvent.mouseLocation) else {
+            scrollRecognizer.reset(); return
         }
-        let dominantDelta = abs(event.scrollingDeltaY) >= abs(event.scrollingDeltaX)
-            ? event.scrollingDeltaY
-            : event.scrollingDeltaX
-        guard scrollRecognizer.handle(
-            verticalDelta: dominantDelta,
-            time: event.timestamp,
-            phase: event.phase,
-            precise: event.hasPreciseScrollingDeltas,
-            momentum: !event.momentumPhase.isEmpty
-        ) else { return }
+        let dominantDelta = abs(event.scrollingDeltaY) >= abs(event.scrollingDeltaX) ? event.scrollingDeltaY : event.scrollingDeltaX
+        guard scrollRecognizer.handle(verticalDelta: dominantDelta, time: event.timestamp, phase: event.phase,
+            precise: event.hasPreciseScrollingDeltas, momentum: !event.momentumPhase.isEmpty) else { return }
         onTogglePolicy?()
     }
-
     private func apply(_ snapshot: FocusMenuBarAnchorSnapshot) {
+        let fallback = UserDefaults.standard.string(forKey: FocusMenuBarGlyphPreference.key)
+        currentFocusGlyph = FocusMenuBarGlyphPreference.resolve(snapshot.glyph, fallback: fallback)
+        currentFocusSymbolName = (snapshot.glyph == .unknown && snapshot.detectedSymbolName != nil)
+            ? snapshot.detectedSymbolName
+            : (snapshot.glyph != .unknown ? snapshot.glyph.rawValue : nil)
         guard snapshot.hostRunning, snapshot.accessibilityTrusted else {
             hasEverDocked = false
             resetAnchorState()
@@ -197,6 +213,21 @@ final class FocusMenuBarDockController {
         }
         guard let resolved = selectVisibleSlot(from: snapshot.focusSlotAXRects) else {
             handleMissingAnchor(hostRunning: snapshot.hostRunning, accessibilityTrusted: snapshot.accessibilityTrusted)
+            return
+        }
+        let primaryHeight = NSScreen.screens.first(where: { $0.frame.origin == .zero })?.frame.height
+            ?? NSScreen.main?.frame.height ?? 0
+        guard FocusMenuBarDockLayout.isMenuBarVisible(
+            on: resolved.screen.frame,
+            menuBarAXRects: snapshot.onScreenMenuBarAXRects,
+            primaryScreenHeight: primaryHeight
+        ) else {
+            missingAnchorTicks = 0
+            pendingSlotRect = nil
+            pendingConfirmTicks = 0
+            currentFocusAXRect = nil
+            currentFocusAppKitRect = nil
+            if !isMenuOpen() { hideBadgePanel(reason: "menuBarHidden") }
             return
         }
 
@@ -223,8 +254,8 @@ final class FocusMenuBarDockController {
             currentFocusAppKitRect = newAppKitSlot
             hasEverDocked = true
             setDocked(true)
-            if FocusMenuBarDockLayout.shouldShowBadge(for: currentPolicy) {
-                showOrPositionBadge(for: newAppKitSlot, revealFadeIn: false)
+            if let style = FocusMenuBarDockLayout.badgeStyle(for: currentPolicy, scheduleEnabled: isScheduleEnabled) {
+                showOrPositionBadge(for: newAppKitSlot, style: style, revealFadeIn: false)
             }
             return
         }
@@ -249,15 +280,15 @@ final class FocusMenuBarDockController {
         currentFocusAppKitRect = newAppKitSlot
         hasEverDocked = true
         setDocked(true)
-        if FocusMenuBarDockLayout.shouldShowBadge(for: currentPolicy) {
-            showOrPositionBadge(for: newAppKitSlot, revealFadeIn: true)
+        if let style = FocusMenuBarDockLayout.badgeStyle(for: currentPolicy, scheduleEnabled: isScheduleEnabled) {
+            showOrPositionBadge(for: newAppKitSlot, style: style, revealFadeIn: true)
         } else {
             hideBadgePanel(reason: "dockedAllowSleep")
         }
-        logState("docked slot=\(newAppKitSlot) badge=\(FocusMenuBarDockLayout.shouldShowBadge(for: currentPolicy))")
+        logState("docked slot=\(newAppKitSlot) badge=\(FocusMenuBarDockLayout.shouldShowBadge(for: currentPolicy)) glyphResolved=\(snapshot.glyph != .unknown) override=\(currentFocusGlyph != snapshot.glyph)")
     }
 
-    private func selectVisibleSlot(from axRects: [CGRect]) -> (axRect: CGRect, slot: CGRect)? {
+    private func selectVisibleSlot(from axRects: [CGRect]) -> (axRect: CGRect, slot: CGRect, screen: NSScreen)? {
         let visible = axRects.compactMap { axRect -> (axRect: CGRect, slot: CGRect, screen: NSScreen)? in
             guard let resolved = FocusMenuBarDockPanel.screenContaining(axRect: axRect),
                   FocusMenuBarDockLayout.isSlotVisible(focusSlotRect: resolved.slot, axSlotRect: axRect,
@@ -265,114 +296,82 @@ final class FocusMenuBarDockController {
                       auxiliaryTopRightArea: resolved.screen.auxiliaryTopRightArea) else { return nil }
             return (axRect, resolved.slot, resolved.screen)
         }
-        if let mainScreen = NSScreen.main,
-           let onMain = visible.first(where: { $0.screen == mainScreen }) {
-            return (onMain.axRect, onMain.slot)
-        }
-        return visible.first.map { ($0.axRect, $0.slot) }
+        return visible.first(where: { $0.screen == NSScreen.main }) ?? visible.first
     }
-
     private func beginPendingSettle(_ axRect: CGRect, now: Date) {
-        pendingSlotRect = axRect
-        pendingSince = now
-        pendingConfirmTicks = 1
+        pendingSlotRect = axRect; pendingSince = now; pendingConfirmTicks = 1
     }
-
     private func handleMissingAnchor(hostRunning: Bool, accessibilityTrusted: Bool) {
-        pendingSlotRect = nil
-        pendingConfirmTicks = 0
-        currentFocusAXRect = nil
-        currentFocusAppKitRect = nil
+        pendingSlotRect = nil; pendingConfirmTicks = 0; currentFocusAXRect = nil; currentFocusAppKitRect = nil
         missingAnchorTicks += 1
         if !isMenuOpen() { hideBadgePanel(reason: "missingAnchor") }
-        if FocusMenuBarDockLayout.missingAnchorAction(hostRunning: hostRunning,
-            accessibilityTrusted: accessibilityTrusted, hasEverDocked: hasEverDocked,
-            missingAnchorTicks: missingAnchorTicks, restoreAfterMissingTicks: Self.restoreAfterMissingTicks
+        if FocusMenuBarDockLayout.missingAnchorAction(hostRunning: hostRunning, accessibilityTrusted: accessibilityTrusted,
+            hasEverDocked: hasEverDocked, missingAnchorTicks: missingAnchorTicks, restoreAfterMissingTicks: Self.restoreAfterMissingTicks
         ) == .restoreStandalone {
-            resetAnchorState()
-            setDocked(false)
-            logState("standalone missingAnchorRestored")
+            resetAnchorState(); setDocked(false); logState("standalone missingAnchorRestored")
         }
     }
-
     private func resetAnchorState() {
-        missingAnchorTicks = 0
-        currentFocusAXRect = nil
-        currentFocusAppKitRect = nil
-        pendingSlotRect = nil
-        pendingConfirmTicks = 0
-        hideBadgePanel(reason: "reset")
+        missingAnchorTicks = 0; currentFocusAXRect = nil; currentFocusAppKitRect = nil
+        pendingSlotRect = nil; pendingConfirmTicks = 0; hideBadgePanel(reason: "reset")
     }
-
     private func setDocked(_ value: Bool) {
-        guard isDocked != value else { return }
-        isDocked = value
-        onDockStateChanged?(value)
+        guard isDocked != value else { return }; isDocked = value; onDockStateChanged?(value)
     }
-
     private func hideBadgePanel(reason: String, animated: Bool = false) {
         if animated {
             guard !isHidingBadge, let panel, panel.isVisible, let badgeView else { return }
-            isHidingBadge = true
-            let generation = revealGeneration + 1
-            revealGeneration = generation
+            isHidingBadge = true; let generation = revealGeneration + 1; revealGeneration = generation
             badgeView.animateOut { [weak self] in
                 guard let self, self.revealGeneration == generation else { return }
-                self.isHidingBadge = false
-                self.panel?.alphaValue = 0
-                self.panel?.orderOut(nil)
+                self.isHidingBadge = false; self.panel?.alphaValue = 0; self.panel?.orderOut(nil)
                 self.logState("badgeHidden \(reason)")
             }
             return
         }
-        revealGeneration += 1
-        isHidingBadge = false
-        badgeView?.stopAnimation(resetToFull: false)
-        let wasVisible = panel?.isVisible == true
-        panel?.alphaValue = 0
-        panel?.orderOut(nil)
+        revealGeneration += 1; isHidingBadge = false; badgeView?.stopAnimation(resetToFull: false)
+        let wasVisible = panel?.isVisible == true; panel?.alphaValue = 0; panel?.orderOut(nil)
         if wasVisible { logState("badgeHidden \(reason)") }
     }
 
-    private func showOrPositionBadge(for focusSlot: CGRect, revealFadeIn: Bool) {
-        let panel = ensurePanel()
+    private func showOrPositionBadge(for focusSlot: CGRect, style: FocusMenuBarBadgeStyle, revealFadeIn: Bool) {
+        var existing = panel
+        if let current = existing, current.isVisible, !current.isOnActiveSpace {
+            if let next = FocusMenuBarDockPanel.recreateIfStuck(current, offSpaceSince: &panelOffSpaceSince, lastRecreateAt: &lastPanelRecreateAt) {
+                existing = next
+            }
+        } else { panelOffSpaceSince = nil }
+        let panel = existing ?? ensurePanel()
         guard let badgeView else { return }
-        let frame = FocusMenuBarDockLayout.badgePanelFrame(for: focusSlot)
-        badgeView.applyMenuBarAppearance()
+        let offset = FocusMenuBarGlyphPlacement.offset(for: currentFocusSymbolName, fallbackGlyph: currentFocusGlyph)
+        let frame = FocusMenuBarDockLayout.badgePanelFrame(for: focusSlot, offset: offset)
+        if cachedMenuBarAppearance == nil { cachedMenuBarAppearance = FocusMenuBarDockPanel.currentMenuBarAppearance() }
+        badgeView.applyMenuBarAppearance(cachedMenuBarAppearance)
         if panel.frame != frame { panel.setFrame(frame, display: true) }
         if revealFadeIn || isHidingBadge || !panel.isVisible {
-            revealGeneration += 1
-            let wasVisible = panel.isVisible
-            isHidingBadge = false
+            badgeView.setStyle(style, policy: currentPolicy, animated: false); revealGeneration += 1
+            let wasVisible = panel.isVisible; isHidingBadge = false
             if !wasVisible { badgeView.stopAnimation(resetToFull: false) }
-            panel.alphaValue = 1
-            panel.orderFrontRegardless()
-            badgeView.animateIn()
+            panel.alphaValue = 1; panel.orderFrontRegardless(); badgeView.animateIn()
         } else {
+            badgeView.setStyle(style, policy: currentPolicy, animated: true)
             if panel.alphaValue < 1 { panel.alphaValue = 1 }
-            if !panel.isOnActiveSpace { panel.orderFrontRegardless() }
+            if !panel.isOnActiveSpace { panel.orderOut(nil); panel.orderFrontRegardless() }
         }
     }
-
     private func ensurePanel() -> FocusMenuBarDockPanel {
         if let panel { return panel }
-        let view = FocusMenuBarBadgeView(
-            frame: NSRect(origin: .zero, size: FocusMenuBarDockLayout.badgePanelSize)
-        )
+        let view = FocusMenuBarBadgeView(frame: NSRect(origin: .zero, size: FocusMenuBarDockLayout.badgePanelSize))
         view.onClick = { [weak self] presentation in
             guard let self, let view = self.badgeView else { return }
             view.isMenuHighlighted = true
             self.onOpenMenu?(presentation, view)
         }
-        view.onScroll = { [weak self] event in
-            self?.handleScroll(event)
-        }
+        view.onScroll = { [weak self] event in self?.handleScroll(event) }
         let created = FocusMenuBarDockPanel.make(contentView: view)
-        panel = created
-        badgeView = view
+        panel = created; badgeView = view
         return created
     }
-
     private func logState(_ message: String) {
         guard lastLoggedState != message else { return }
         lastLoggedState = message

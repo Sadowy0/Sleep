@@ -78,7 +78,16 @@ final class SleepAssertionController: SleepPolicyControlling {
     }
 
     func setFocusApplication(_ target: FocusApplicationTarget?) {
-        assertionName = target.map { "Sleep Focus: \($0.displayName)" } ?? "Sleep Focus Session"
+        setFocusApplications(target.map { [$0] } ?? [])
+    }
+
+    func setFocusApplications(_ targets: [FocusApplicationTarget]) {
+        guard !targets.isEmpty else {
+            assertionName = "Sleep Focus Session"
+            return
+        }
+        let names = targets.map(\.displayName).joined(separator: ", ")
+        assertionName = "Sleep Focus: \(names)"
     }
 
     isolated deinit {

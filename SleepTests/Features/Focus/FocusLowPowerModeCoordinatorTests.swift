@@ -59,8 +59,34 @@ final class FocusLowPowerModeCoordinatorTests: XCTestCase {
         XCTAssertEqual(setting.values, [true, false])
     }
 
+    func testRestoresBatteryLowPowerModeWhenFocusStopsOnExternalPower() {
+        let defaults = temporaryDefaults()
+        let setting = BatteryLowPowerModeSettingSpy()
+        var lowPowerModeIsEnabled = false
+        setting.onSet = { lowPowerModeIsEnabled = $0 }
+        let coordinator = FocusLowPowerModeCoordinator(
+            setting: setting,
+            defaults: defaults,
+            lowPowerModeIsEnabled: { lowPowerModeIsEnabled }
+        )
+
+        coordinator.update(sleepIsPrevented: true, dopplerFocusIsActive: true, onBattery: true)
+        XCTAssertEqual(setting.values, [true])
+
+        coordinator.update(sleepIsPrevented: true, dopplerFocusIsActive: true, onBattery: false)
+        XCTAssertEqual(setting.values, [true, false])
+        XCTAssertNil(defaults.object(forKey: "sleep.focus.batteryLowPowerModeOriginal"))
+
+        coordinator.update(sleepIsPrevented: false, dopplerFocusIsActive: true, onBattery: false)
+        XCTAssertEqual(setting.values, [true, false])
+        XCTAssertNil(defaults.object(forKey: "sleep.focus.batteryLowPowerModeOriginal"))
+    }
+
     private func temporaryDefaults() -> UserDefaults {
-        UserDefaults(suiteName: "SleepFocusLowPowerMode-\(UUID().uuidString)")!
+        let suite = "SleepFocusLowPowerMode-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        return defaults
     }
 }
 

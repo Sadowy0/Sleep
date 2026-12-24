@@ -1,5 +1,13 @@
 import Foundation
 
+enum FocusSessionPauseReason: Equatable, Sendable {
+    case none
+    case sleepAllowed
+    case appNotRunning
+    case lowBattery
+    case thermalPressure
+}
+
 struct FocusApplicationTarget: Codable, Equatable, Sendable {
     static let dopplerManagerBundleIdentifier = "ai.dopler.menubar"
 
@@ -32,6 +40,32 @@ struct FocusApplicationTarget: Codable, Equatable, Sendable {
             || matchingBundleIdentifiers.contains(Self.dopplerManagerBundleIdentifier)
     }
 
+    var isSystemFocusTarget: Bool {
+        !isDopplerFocusTarget
+            && Self.isSystemApplication(
+                bundleIdentifier: bundleIdentifier,
+                bundlePath: applicationPaths?.first ?? ""
+            )
+    }
+
+    static func isSystemApplication(bundleIdentifier: String, bundlePath: String) -> Bool {
+        let resolvedPath = bundlePath.isEmpty
+            ? ""
+            : URL(fileURLWithPath: bundlePath).resolvingSymlinksInPath().standardizedFileURL.path
+        let isSystemPath = resolvedPath == "/System"
+            || resolvedPath.hasPrefix("/System/")
+            || resolvedPath == "/usr"
+            || resolvedPath.hasPrefix("/usr/")
+        if isSystemPath {
+            return true
+        }
+        // Safari Web Apps (e.g. Messenger in ~/Applications) are user apps, not native macOS apps.
+        if bundleIdentifier.hasPrefix("com.apple.Safari.WebApp.") {
+            return false
+        }
+        return bundleIdentifier.hasPrefix("com.apple.")
+    }
+
     func representsSameFocusGroup(as other: FocusApplicationTarget?) -> Bool {
         guard let other else { return false }
         if let rootPath = dopplerInstanceApplicationsRootPath {
@@ -44,9 +78,13 @@ struct FocusApplicationTarget: Codable, Equatable, Sendable {
     }
 
     func matches(bundleIdentifier: String, applicationPath: String) -> Bool {
-        if let rootPath = dopplerInstanceApplicationsRootPath,
-           Self.isDopplerInstanceApplication(applicationPath, under: rootPath) {
-            return true
+        if let rootPath = dopplerInstanceApplicationsRootPath {
+            if bundleIdentifier == Self.dopplerManagerBundleIdentifier
+                || applicationPath == "/Applications/Doppler/Doppler.app"
+                || applicationPath.hasPrefix("/Applications/Doppler/Doppler.app/")
+                || Self.isDopplerInstanceApplication(applicationPath, under: rootPath) {
+                return true
+            }
         }
         if let applicationPaths, !applicationPaths.isEmpty {
             return applicationPaths.contains(applicationPath)
@@ -79,11 +117,20 @@ struct FocusApplicationTarget: Codable, Equatable, Sendable {
 
 protocol FocusApplicationTargetStoring: AnyObject {
     var selectedTarget: FocusApplicationTarget? { get set }
+    var selectedTargets: [FocusApplicationTarget] { get set }
+}
+
+extension FocusApplicationTargetStoring {
+    var selectedTargets: [FocusApplicationTarget] {
+        get { selectedTarget.map { [$0] } ?? [] }
+        set { selectedTarget = newValue.first }
+    }
 }
 
 final class UserDefaultsFocusApplicationTargetStore: FocusApplicationTargetStoring {
     private enum Key {
         static let selectedTarget = "sleep.focusApplicationTarget"
+        static let selectedTargets = "sleep.focusApplicationTargets"
     }
 
     private let defaults: UserDefaults
@@ -93,16 +140,40 @@ final class UserDefaultsFocusApplicationTargetStore: FocusApplicationTargetStori
     }
 
     var selectedTarget: FocusApplicationTarget? {
+        get { selectedTargets.first }
+        set { selectedTargets = newValue.map { [$0] } ?? [] }
+    }
+
+    var selectedTargets: [FocusApplicationTarget] {
         get {
-            guard let data = defaults.data(forKey: Key.selectedTarget) else { return nil }
-            return try? JSONDecoder().decode(FocusApplicationTarget.self, from: data)
+            if let data = defaults.data(forKey: Key.selectedTargets),
+               let decoded = try? JSONDecoder().decode([FocusApplicationTarget].self, from: data) {
+                return Self.sanitized(decoded)
+            }
+            if let data = defaults.data(forKey: Key.selectedTarget),
+               let legacy = try? JSONDecoder().decode(FocusApplicationTarget.self, from: data) {
+                return Self.sanitized([legacy])
+            }
+            return []
         }
         set {
-            guard let newValue else {
-                defaults.removeObject(forKey: Key.selectedTarget)
+            let cleaned = Self.sanitized(newValue)
+            defaults.removeObject(forKey: Key.selectedTarget)
+            guard !cleaned.isEmpty else {
+                defaults.removeObject(forKey: Key.selectedTargets)
                 return
             }
-            defaults.set(try? JSONEncoder().encode(newValue), forKey: Key.selectedTarget)
+            defaults.set(try? JSONEncoder().encode(cleaned), forKey: Key.selectedTargets)
         }
+    }
+
+    private static func sanitized(_ targets: [FocusApplicationTarget]) -> [FocusApplicationTarget] {
+        var result: [FocusApplicationTarget] = []
+        for target in targets where !target.isSystemFocusTarget {
+            if !result.contains(where: { $0.representsSameFocusGroup(as: target) }) {
+                result.append(target)
+            }
+        }
+        return result
     }
 }

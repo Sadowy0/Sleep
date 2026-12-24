@@ -51,7 +51,10 @@ final class SleepSettingsWindowController: NSObject {
         loginItemManager: any LoginItemManaging,
         permissionManager: any SystemSleepPermissionManaging,
         focusApplicationStore: any FocusApplicationTargetStoring,
-        onFocusApplicationChange: @escaping @MainActor (FocusApplicationTarget?) -> Void
+        focusStatusDetail: (@MainActor ([FocusApplicationTarget]) -> String)? = nil,
+        focusStatusTooltip: (@MainActor ([FocusApplicationTarget]) -> String)? = nil,
+        onScheduleEnabledChange: (@MainActor (Bool) -> Void)? = nil,
+        onFocusApplicationChange: @escaping @MainActor ([FocusApplicationTarget]) -> Void
     ) {
         scheduleSection = SleepScheduleSettingsSection(scheduleManager: scheduleManager)
         loginItemSection = SleepLoginItemSettingsSection(
@@ -63,7 +66,9 @@ final class SleepSettingsWindowController: NSObject {
             errorPresenter: errorPresenter
         )
         focusApplicationSection = FocusApplicationSettingsSection(
-            store: focusApplicationStore
+            store: focusApplicationStore,
+            statusDetail: focusStatusDetail,
+            statusTooltip: focusStatusTooltip
         )
 
         super.init()
@@ -72,6 +77,7 @@ final class SleepSettingsWindowController: NSObject {
             guard let self else { return }
             self.updateScheduleWrapperFrame()
             self.scheduleItem.menu?.update()
+            onScheduleEnabledChange?(scheduleManager.schedule.isEnabled)
         }
         scheduleSection.onError = { [weak self] message in
             self?.errorPresenter.presentError(
@@ -105,6 +111,12 @@ final class SleepSettingsWindowController: NSObject {
         updateScheduleWrapperFrame()
         updateFocusApplicationWrapperFrame()
         updatePermissionWrapperFrame()
+    }
+
+    func refreshFocusApplicationStatus() {
+        focusApplicationSection.refreshStatus()
+        updateFocusApplicationWrapperFrame()
+        focusApplicationItem.menu?.update()
     }
 
     private func updateScheduleWrapperFrame() {

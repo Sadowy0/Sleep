@@ -56,4 +56,24 @@ final class FocusApplicationTargetStoreTests: XCTestCase {
         store.selectedTarget = nil
         XCTAssertNil(store.selectedTarget)
     }
+
+    func testMultiSelectPersistsMigratesLegacyAndFiltersSystemTargets() {
+        let suite = "FocusApplicationTargetStoreTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let legacy = FocusApplicationTarget(bundleIdentifier: "notion.id", displayName: "Notion")
+        defaults.set(try? JSONEncoder().encode(legacy), forKey: "sleep.focusApplicationTarget")
+        let store = UserDefaultsFocusApplicationTargetStore(defaults: defaults)
+        XCTAssertEqual(store.selectedTargets, [legacy])
+
+        let messenger = FocusApplicationTarget(
+            bundleIdentifier: "com.apple.Safari.WebApp.77B7954F",
+            displayName: "Messenger"
+        )
+        let finder = FocusApplicationTarget(bundleIdentifier: "com.apple.finder", displayName: "Finder")
+        store.selectedTargets = [legacy, finder, messenger, legacy]
+        XCTAssertEqual(store.selectedTargets, [legacy, messenger])
+        XCTAssertNil(defaults.data(forKey: "sleep.focusApplicationTarget"))
+    }
 }

@@ -1,13 +1,16 @@
+import AppKit
 import Foundation
 
-/// Coordinates a single app-anchored focus session without changing global
-/// power settings, process priorities, or the target application's work.
+/// Coordinates a single app-anchored focus session, quiescing inactive
+/// background apps (App Nap + reversible Darwin background priority) without
+/// terminating apps or changing global `disablesleep` policy.
 @MainActor
 final class FocusSessionController {
     private let sleepController: any SleepPolicyControlling
     private let targetStore: any FocusApplicationTargetStoring
     private let energySettings: any FocusEnergySettingsStoring
     private let workspace: any FocusApplicationWorkspaceManaging
+    private let throttler: any FocusProcessThrottling
     private let powerMonitor: any FocusPowerMonitoring
     private let processInfo: ProcessInfo
     private let terminationGracePeriod: TimeInterval
@@ -15,15 +18,28 @@ final class FocusSessionController {
     private let focusNotificationCenter: DistributedNotificationCenter?
     private let minimumBatteryPercentage = 20
 
-    private var activeTarget: FocusApplicationTarget?
-    private var hiddenApplications: [FocusRunningApplication] = []
+    private var activeTargets: [FocusApplicationTarget] = []
+    private var hiddenApplications: [Int32: FocusRunningApplication] = [:]
     private var terminationTask: Task<Void, Never>?
     private var thermalObserver: NSObjectProtocol?
     private var powerStateObserver: NSObjectProtocol?
+    private var screenSleepObserver: NSObjectProtocol?
+    private var screenWakeObserver: NSObjectProtocol?
     private var isMonitoringPower = false
+    private var isScreensAsleep = false
     private var isKeepingAwake = false
+    private var sweepTimer: Timer?
+    private static let sweepInterval: TimeInterval = 30
 
-    var isActive: Bool { activeTarget != nil }
+    private(set) var pauseReason: FocusSessionPauseReason = .none
+    var isActive: Bool { !activeTargets.isEmpty }
+    var hasDopplerFocusActive: Bool { activeTargets.contains(where: \.isDopplerFocusTarget) }
+    var quiescedApplicationCount: Int {
+        guard isActive else { return 0 }
+        return Set(hiddenApplications.keys).union(throttler.throttledRootProcessIdentifiers).count
+    }
+    var throttledProcessCount: Int { throttler.throttledProcessCount }
+    var throttledThreadCount: Int { throttler.throttledThreadCount }
     var onPowerAssertionFailure: (@MainActor (Error) -> Void)?
     var onStateChange: (@MainActor () -> Void)?
     var currentPowerStatus: FocusPowerStatus { powerMonitor.currentStatus() }
@@ -37,6 +53,7 @@ final class FocusSessionController {
         targetStore: any FocusApplicationTargetStoring,
         energySettings: any FocusEnergySettingsStoring,
         workspace: any FocusApplicationWorkspaceManaging = NSWorkspaceFocusApplicationWorkspace(),
+        throttler: any FocusProcessThrottling = FocusBackgroundThrottler(),
         powerMonitor: any FocusPowerMonitoring = SystemFocusPowerMonitor(),
         processInfo: ProcessInfo = .processInfo,
         terminationGracePeriod: TimeInterval = 10,
@@ -44,174 +61,237 @@ final class FocusSessionController {
             .appendingPathComponent(".sleep-focus.json"),
         focusNotificationCenter: DistributedNotificationCenter? = .default()
     ) {
-        self.sleepController = sleepController
-        self.targetStore = targetStore
-        self.energySettings = energySettings
-        self.workspace = workspace
-        self.powerMonitor = powerMonitor
+        self.sleepController = sleepController; self.targetStore = targetStore
+        self.energySettings = energySettings; self.workspace = workspace
+        self.throttler = throttler; self.powerMonitor = powerMonitor
         self.processInfo = processInfo
         self.terminationGracePeriod = terminationGracePeriod
         self.focusStateFileURL = focusStateFileURL
         self.focusNotificationCenter = focusNotificationCenter
         _ = processInfo.thermalState
         thermalObserver = NotificationCenter.default.addObserver(
-            forName: ProcessInfo.thermalStateDidChangeNotification,
-            object: processInfo,
-            queue: .main
+            forName: ProcessInfo.thermalStateDidChangeNotification, object: processInfo, queue: .main
         ) { [weak self] _ in
             guard let self else { return }
             MainActor.assumeIsolated { self.refreshSafetyState() }
         }
         powerStateObserver = NotificationCenter.default.addObserver(
-            forName: NSNotification.Name.NSProcessInfoPowerStateDidChange,
-            object: nil,
-            queue: .main
+            forName: NSNotification.Name.NSProcessInfoPowerStateDidChange, object: nil, queue: .main
         ) { [weak self] _ in
             guard let self else { return }
             MainActor.assumeIsolated { self.refreshSafetyState() }
+        }
+        let ws = NSWorkspace.shared.notificationCenter
+        screenSleepObserver = ws.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.isScreensAsleep = true; self?.sweepTimer?.invalidate(); self?.sweepTimer = nil }
+        }
+        screenWakeObserver = ws.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.isScreensAsleep = false
+                if self.isActive { self.quietOtherApplications(); self.startSweepTimerIfNeeded() }
+            }
         }
     }
 
     isolated deinit {
         terminationTask?.cancel()
-        if let thermalObserver {
-            NotificationCenter.default.removeObserver(thermalObserver)
-        }
-        if let powerStateObserver {
-            NotificationCenter.default.removeObserver(powerStateObserver)
-        }
+        sweepTimer?.invalidate()
+        if let thermalObserver { NotificationCenter.default.removeObserver(thermalObserver) }
+        if let powerStateObserver { NotificationCenter.default.removeObserver(powerStateObserver) }
+        let ws = NSWorkspace.shared.notificationCenter
+        if let screenSleepObserver { ws.removeObserver(screenSleepObserver) }
+        if let screenWakeObserver { ws.removeObserver(screenWakeObserver) }
         powerMonitor.stop()
+    }
+
+    func restoreOrphanedResourcesIfInactive() {
+        guard !isActive else { return }
+        throttler.restoreOrphanedProcesses()
     }
 
     func synchronize(with policy: SleepPolicy) {
         switch policy {
         case .preventSystemSleep:
             guard !isKeepingAwake else { onStateChange?(); return }
-            startSessionIfPossible(activateTarget: false)
+            startSessionIfPossible()
         case .allowSystemSleep:
-            stopSession()
+            stopSession(reason: targetStore.selectedTarget == nil ? .none : .sleepAllowed)
         }
     }
 
     func selectedTargetDidChange(_ target: FocusApplicationTarget?) {
-        stopSession()
-        guard target != nil else { return }
-        startSessionIfPossible(activateTarget: target?.isDopplerFocusTarget == false)
+        selectedTargetsDidChange(target.map { [$0] } ?? [])
+    }
+
+    func selectedTargetsDidChange(_ targets: [FocusApplicationTarget]) {
+        stopSession(reason: .none)
+        let cleaned = targets.filter { !$0.isSystemFocusTarget }
+        if cleaned.count != targets.count { targetStore.selectedTargets = cleaned }
+        guard !cleaned.isEmpty else { return }
+        startSessionIfPossible()
     }
 
     func energySettingsDidChange() {
-        guard activeTarget != nil else { return }
-        if energySettings.hidesOtherApplications {
-            quietOtherApplications()
-        } else {
-            restoreHiddenApplications()
-        }
+        guard !activeTargets.isEmpty else { return }
+        if !energySettings.hidesOtherApplications { restoreHiddenApplications() }
+        quietOtherApplications()
+        onStateChange?()
     }
 
-    func applicationDidTerminate(bundleIdentifier: String, applicationPath: String = "") {
-        guard let target = activeTarget,
-              target.matches(bundleIdentifier: bundleIdentifier, applicationPath: applicationPath) else {
-            return
+    func applicationDidTerminate(bundleIdentifier: String, applicationPath: String = "", processIdentifier: Int32? = nil) {
+        guard !activeTargets.isEmpty else { return }
+        if let processIdentifier {
+            hiddenApplications.removeValue(forKey: processIdentifier)
+        } else {
+            hiddenApplications = hiddenApplications.filter {
+                $0.value.bundleIdentifier != bundleIdentifier || $0.value.bundlePath != applicationPath
+            }
         }
+        throttler.pruneTerminated()
+        guard matchesAnyTarget(activeTargets, bundleIdentifier: bundleIdentifier, applicationPath: applicationPath) else {
+            onStateChange?(); return
+        }
+        let targetsSnapshot = activeTargets
         terminationTask?.cancel()
-        terminationTask = Task { [weak self, target] in
+        terminationTask = Task { [weak self, targetsSnapshot] in
             guard let self else { return }
             try? await Task.sleep(nanoseconds: UInt64(self.terminationGracePeriod * 1_000_000_000))
-            guard !Task.isCancelled,
-                  self.activeTarget == target,
-                  self.workspace.runningApplications(matching: target).isEmpty else {
-                return
-            }
+            guard !Task.isCancelled, self.activeTargets == targetsSnapshot,
+                  !self.hasAnyRunningApplication(matching: targetsSnapshot) else { return }
             self.endSessionAndAllowSleep()
         }
     }
 
     func applicationDidLaunch(bundleIdentifier: String, applicationPath: String = "") {
-        guard let activeTarget else { return }
-        if activeTarget.matches(bundleIdentifier: bundleIdentifier, applicationPath: applicationPath) {
+        guard !activeTargets.isEmpty else {
+            guard pauseReason != .sleepAllowed,
+                  matchesAnyTarget(targetStore.selectedTargets, bundleIdentifier: bundleIdentifier, applicationPath: applicationPath) else {
+                return
+            }
+            startSessionIfPossible()
+            return
+        }
+        if matchesAnyTarget(activeTargets, bundleIdentifier: bundleIdentifier, applicationPath: applicationPath) {
             terminationTask?.cancel()
             terminationTask = nil
         }
-        if energySettings.hidesOtherApplications {
+        let frontmost = workspace.frontmostApplication
+        let excludePID: Int32? = (frontmost?.bundleIdentifier == bundleIdentifier
+            && !matchesAnyTarget(activeTargets, bundleIdentifier: bundleIdentifier, applicationPath: applicationPath))
+            ? frontmost?.processIdentifier
+            : nil
+        quietOtherApplications(excludingProcessIdentifier: excludePID)
+        onStateChange?()
+    }
+
+    func applicationDidActivate(
+        bundleIdentifier: String,
+        applicationPath: String = "",
+        processIdentifier: Int32? = nil
+    ) {
+        guard !activeTargets.isEmpty else { return }
+        if matchesAnyTarget(activeTargets, bundleIdentifier: bundleIdentifier, applicationPath: applicationPath) {
             quietOtherApplications()
+            onStateChange?()
+            return
+        }
+        if let processIdentifier {
+            hiddenApplications.removeValue(forKey: processIdentifier)
+            throttler.restore(rootProcessIdentifier: processIdentifier)
+            onStateChange?()
         }
     }
 
-    func applicationDidActivate(bundleIdentifier: String, applicationPath: String = "") {
-        guard let activeTarget,
-              activeTarget.matches(bundleIdentifier: bundleIdentifier, applicationPath: applicationPath) else {
-            return
-        }
-        if energySettings.hidesOtherApplications {
-            quietOtherApplications()
-        }
-    }
-
-    private func startSessionIfPossible(activateTarget: Bool) {
-        guard let target = targetStore.selectedTarget,
-              !workspace.runningApplications(matching: target).isEmpty else {
-            stopSession()
+    private func startSessionIfPossible() {
+        let rawTargets = targetStore.selectedTargets
+        guard !rawTargets.isEmpty else { stopSession(reason: .none); return }
+        let targets = rawTargets.filter { !$0.isSystemFocusTarget }
+        if targets.count != rawTargets.count { targetStore.selectedTargets = targets }
+        guard !targets.isEmpty else { stopSession(reason: .none); return }
+        guard hasAnyRunningApplication(matching: targets) else {
+            stopSession(reason: .appNotRunning)
             return
         }
 
-        activeTarget = target
+        activeTargets = targets
+        pauseReason = .none
         terminationTask?.cancel()
         terminationTask = nil
         sleepController.setPolicy(.preventSystemSleep) { [weak self] result in
             guard let self else { return }
             guard case .success = result else {
-                if case .failure(let error) = result {
-                    self.onPowerAssertionFailure?(error)
-                }
-                self.stopSession()
+                if case .failure(let error) = result { self.onPowerAssertionFailure?(error) }
+                self.stopSession(reason: .none)
                 return
             }
             self.isKeepingAwake = true
-            guard self.activeTarget == target,
-                  let application = self.workspace.runningApplications(matching: target).first else {
-                self.stopSession()
+            guard self.activeTargets == targets, self.hasAnyRunningApplication(matching: targets) else {
+                self.stopSession(reason: .appNotRunning)
                 return
             }
-
-            // A policy refresh or a group selection must never raise an arbitrary Space.
-            if activateTarget { self.workspace.activate(application) }
-            if self.energySettings.hidesOtherApplications {
-                self.quietOtherApplications()
-            }
+            self.quietOtherApplications()
             self.beginPowerMonitoringIfNeeded()
+            self.startSweepTimerIfNeeded()
             self.refreshSafetyState()
-            guard self.activeTarget == target, self.isKeepingAwake else { return }
-            self.broadcastFocusState(active: true, target: target)
+            guard self.activeTargets == targets, self.isKeepingAwake else { return }
+            self.broadcastFocusState(active: true, targets: targets)
             self.onStateChange?()
         }
     }
 
-    private func stopSession() {
+    private func stopSession(reason: FocusSessionPauseReason = .none) {
         terminationTask?.cancel()
         terminationTask = nil
-        let stoppedTarget = activeTarget
-        activeTarget = nil
-        restoreHiddenApplications()
-        broadcastFocusState(active: false, target: stoppedTarget)
-        if isMonitoringPower {
-            powerMonitor.stop()
-            isMonitoringPower = false
-        }
+        sweepTimer?.invalidate()
+        sweepTimer = nil
+        let stoppedTargets = activeTargets
+        activeTargets.removeAll()
+        pauseReason = reason
+        restoreBackgroundApplications()
+        broadcastFocusState(active: false, targets: stoppedTargets)
+        if isMonitoringPower { powerMonitor.stop(); isMonitoringPower = false }
         onStateChange?()
         guard isKeepingAwake else { return }
         isKeepingAwake = false
         sleepController.setPolicy(.allowSystemSleep) { _ in }
     }
 
-    private func broadcastFocusState(active: Bool, target: FocusApplicationTarget?) {
-        let isDoppler = target?.isDopplerFocusTarget == true
-            || targetStore.selectedTarget?.isDopplerFocusTarget == true
+    private func startSweepTimerIfNeeded() {
+        guard sweepTimer == nil, !isScreensAsleep else { return }
+        let timer = Timer(timeInterval: Self.sweepInterval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.isActive else { return }
+                self.throttler.pruneTerminated()
+                self.quietOtherApplications()
+                self.onStateChange?()
+            }
+        }
+        timer.tolerance = 10
+        RunLoop.main.add(timer, forMode: .common)
+        sweepTimer = timer
+    }
+
+    private func hasAnyRunningApplication(matching targets: [FocusApplicationTarget]) -> Bool {
+        targets.contains { !workspace.runningApplications(matching: $0).isEmpty }
+    }
+
+    private func matchesAnyTarget(
+        _ targets: [FocusApplicationTarget],
+        bundleIdentifier: String,
+        applicationPath: String
+    ) -> Bool {
+        targets.contains { $0.matches(bundleIdentifier: bundleIdentifier, applicationPath: applicationPath) }
+    }
+
+    private func broadcastFocusState(active: Bool, targets: [FocusApplicationTarget]) {
+        let isDoppler = targets.contains(where: \.isDopplerFocusTarget)
+            || targetStore.selectedTargets.contains(where: \.isDopplerFocusTarget)
         guard isDoppler || !active else { return }
         if let focusStateFileURL {
             if active {
                 let marker: [String: Any] = [
-                    "active": true,
-                    "timestamp": Date().timeIntervalSince1970,
+                    "active": true, "timestamp": Date().timeIntervalSince1970,
                     "processIdentifier": Int(ProcessInfo.processInfo.processIdentifier),
                     "bundleIdentifier": Bundle.main.bundleIdentifier ?? ""
                 ]
@@ -224,37 +304,65 @@ final class FocusSessionController {
         }
         focusNotificationCenter?.postNotificationName(
             NSNotification.Name("io.github.sadowy0.sleep.focusChanged"),
-            object: nil,
-            userInfo: ["active": active],
-            deliverImmediately: true
+            object: nil, userInfo: ["active": active], deliverImmediately: true
         )
     }
 
-    private func quietOtherApplications() {
-        guard let activeTarget else { return }
-        let preservedBundleIdentifiers: Set<String> = [
-            Bundle.main.bundleIdentifier ?? "",
-            "ru.keepcoder.Telegram",
-            "com.tdesktop.Telegram"
+    private func quietOtherApplications(excludingProcessIdentifier: Int32? = nil) {
+        guard !activeTargets.isEmpty else { return }
+        var preservedBundleIdentifiers: Set<String> = [
+            Bundle.main.bundleIdentifier ?? "", "com.apple.finder",
+            "ru.keepcoder.Telegram", "com.tdesktop.Telegram"
         ]
-        for application in workspace.regularApplications()
-        where !preservedBundleIdentifiers.contains(application.bundleIdentifier)
-            && !activeTarget.matches(
-                bundleIdentifier: application.bundleIdentifier,
-                applicationPath: application.bundlePath
-            )
-            && !application.isHidden && !hiddenApplications.contains(application) {
-            if workspace.hide(application) {
-                hiddenApplications.append(application)
+        var protectedPathPrefixes: [String] = []
+        let protectDoppler = hasDopplerFocusActive
+        if protectDoppler {
+            preservedBundleIdentifiers.insert(FocusApplicationTarget.dopplerManagerBundleIdentifier)
+            protectedPathPrefixes.append("/Applications/Doppler")
+        }
+        for target in activeTargets {
+            if let rootPath = target.dopplerInstanceApplicationsRootPath { protectedPathPrefixes.append(rootPath) }
+            if let paths = target.applicationPaths { protectedPathPrefixes.append(contentsOf: paths) }
+        }
+        var candidatesByPID: [Int32: (app: FocusRunningApplication, allowHide: Bool)] = [:]
+        for app in workspace.regularApplications() { candidatesByPID[app.processIdentifier] = (app, true) }
+        if !protectDoppler {
+            let rootPath = DopplerFocusApplicationProvider.instancesURL.standardizedFileURL.path
+            for app in workspace.dopplerSystemApplications(under: rootPath) where candidatesByPID[app.processIdentifier] == nil {
+                candidatesByPID[app.processIdentifier] = (app, false)
             }
+        }
+
+        let assertions = throttler.powerAssertionSnapshot()
+        throttler.restoreAssertingRoots(assertions: assertions)
+        for (pid, candidate) in candidatesByPID
+        where pid != excludingProcessIdentifier
+            && !preservedBundleIdentifiers.contains(candidate.app.bundleIdentifier)
+            && !matchesAnyTarget(activeTargets, bundleIdentifier: candidate.app.bundleIdentifier, applicationPath: candidate.app.bundlePath) {
+            if energySettings.hidesOtherApplications,
+               candidate.allowHide,
+               !candidate.app.isHidden,
+               hiddenApplications[pid] == nil,
+               !assertions.displayAssertionPIDs.contains(pid),
+               workspace.hide(candidate.app) {
+                hiddenApplications[pid] = candidate.app
+            }
+            _ = throttler.throttle(
+                rootApplication: candidate.app,
+                protectedPathPrefixes: protectedPathPrefixes,
+                assertions: assertions
+            )
         }
     }
 
     private func restoreHiddenApplications() {
-        hiddenApplications.forEach { application in
-            _ = workspace.unhide(application)
-        }
+        for application in hiddenApplications.values { _ = workspace.unhide(application) }
         hiddenApplications.removeAll()
+    }
+
+    private func restoreBackgroundApplications() {
+        restoreHiddenApplications()
+        throttler.restoreAll()
     }
 
     private func beginPowerMonitoringIfNeeded() {
@@ -266,10 +374,10 @@ final class FocusSessionController {
     }
 
     private func refreshSafetyState() {
-        guard activeTarget != nil else { return }
+        guard !activeTargets.isEmpty else { return }
         let thermalState = processInfo.thermalState
         if thermalState == .critical || thermalState == .serious {
-            endSessionAndAllowSleep()
+            stopSession(reason: .thermalPressure)
             return
         }
 
@@ -277,13 +385,13 @@ final class FocusSessionController {
         let hasReachedBatteryFloor = powerStatus.source == .battery
             && (powerStatus.batteryPercentage ?? 100) <= minimumBatteryPercentage
         if hasReachedBatteryFloor || powerStatus.isLowBatteryWarning {
-            endSessionAndAllowSleep()
+            stopSession(reason: .lowBattery)
             return
         }
         onStateChange?()
     }
 
     private func endSessionAndAllowSleep() {
-        stopSession()
+        stopSession(reason: .appNotRunning)
     }
 }

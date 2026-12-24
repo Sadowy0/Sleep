@@ -1,8 +1,14 @@
-import CoreGraphics
+import AppKit
 import Foundation
 
-/// Pure geometry and visibility rules for docking Sleep's small sun badge
-/// into the top-right hollow of the macOS system Focus crescent moon.
+/// Pure geometry and visibility rules for docking Sleep's compact badge
+/// (lightning bolt for manual keep-awake, clock for Daily Schedule) as an
+/// upper-right superscript clear of every macOS Focus mode icon.
+enum FocusMenuBarBadgeStyle: Equatable, Sendable {
+    case bolt
+    case clock
+}
+
 enum FocusMenuBarDockLayout {
     enum MissingAnchorAction: Equatable, Sendable {
         case hideOverlay
@@ -10,10 +16,16 @@ enum FocusMenuBarDockLayout {
     }
 
     static let badgePanelSize = CGSize(width: 10, height: 10)
-    static let badgeOffsetFromFocusCenter = CGPoint(x: 7.0, y: 5.6)
+    // Keep an unidentified symbol clear while staying slightly above its center.
+    static let badgeOffsetFromFocusCenter = CGPoint(x: 15.0, y: 6.5)
 
     static func shouldShowBadge(for policy: SleepPolicy?) -> Bool {
         policy == .preventSystemSleep
+    }
+
+    static func badgeStyle(for policy: SleepPolicy?, scheduleEnabled: Bool) -> FocusMenuBarBadgeStyle? {
+        if scheduleEnabled { return .clock }
+        return shouldShowBadge(for: policy) ? .bolt : nil
     }
 
     /// Once docked to the system Focus icon, a missing AX slot means Focus was
@@ -27,22 +39,13 @@ enum FocusMenuBarDockLayout {
         missingAnchorTicks: Int,
         restoreAfterMissingTicks: Int
     ) -> MissingAnchorAction {
-        if !hostRunning || !accessibilityTrusted {
-            return .restoreStandalone
-        }
-        if hasEverDocked {
-            return .hideOverlay
-        }
+        if !hostRunning || !accessibilityTrusted { return .restoreStandalone }
+        if hasEverDocked { return .hideOverlay }
         return missingAnchorTicks >= restoreAfterMissingTicks ? .restoreStandalone : .hideOverlay
     }
 
     static func appKitRect(fromAXRect axRect: CGRect, primaryScreenHeight: CGFloat) -> CGRect {
-        CGRect(
-            x: axRect.origin.x,
-            y: primaryScreenHeight - axRect.maxY,
-            width: axRect.width,
-            height: axRect.height
-        )
+        CGRect(x: axRect.origin.x, y: primaryScreenHeight - axRect.maxY, width: axRect.width, height: axRect.height)
     }
 
     static func activeMenuBarRegion(
@@ -51,15 +54,10 @@ enum FocusMenuBarDockLayout {
         auxiliaryTopLeftArea: CGRect?,
         auxiliaryTopRightArea: CGRect?
     ) -> CGRect {
-        if let left = auxiliaryTopLeftArea,
-           auxiliaryTopRightArea != nil,
-           focusSlotRect.midX <= left.maxX {
+        if let left = auxiliaryTopLeftArea, auxiliaryTopRightArea != nil, focusSlotRect.midX <= left.maxX {
             return left
         }
-        if let right = auxiliaryTopRightArea {
-            return right
-        }
-        return screenFrame
+        return auxiliaryTopRightArea ?? screenFrame
     }
 
     static func isInsideNotch(
@@ -67,9 +65,7 @@ enum FocusMenuBarDockLayout {
         auxiliaryTopLeftArea: CGRect?,
         auxiliaryTopRightArea: CGRect?
     ) -> Bool {
-        guard let left = auxiliaryTopLeftArea, let right = auxiliaryTopRightArea else {
-            return false
-        }
+        guard let left = auxiliaryTopLeftArea, let right = auxiliaryTopRightArea else { return false }
         return focusSlotRect.midX > left.maxX && focusSlotRect.midX < right.minX
     }
 
@@ -82,39 +78,46 @@ enum FocusMenuBarDockLayout {
         auxiliaryTopLeftArea: CGRect?,
         auxiliaryTopRightArea: CGRect?
     ) -> Bool {
-        guard focusSlotRect.width > 4,
-              focusSlotRect.height > 4,
-              axSlotRect.minY >= -2 else {
-            return false
-        }
-        let center = CGPoint(x: focusSlotRect.midX, y: focusSlotRect.midY)
-        guard screenFrame.contains(center) else { return false }
-        guard focusSlotRect.midY >= screenFrame.maxY - 48,
-              focusSlotRect.maxY <= screenFrame.maxY + 6 else {
-            return false
-        }
+        guard focusSlotRect.width > 4, focusSlotRect.height > 4, axSlotRect.minY >= -2 else { return false }
+        guard screenFrame.contains(CGPoint(x: focusSlotRect.midX, y: focusSlotRect.midY)) else { return false }
+        guard focusSlotRect.midY >= screenFrame.maxY - 48, focusSlotRect.maxY <= screenFrame.maxY + 6 else { return false }
         guard !isInsideNotch(
             focusSlotRect: focusSlotRect,
             auxiliaryTopLeftArea: auxiliaryTopLeftArea,
             auxiliaryTopRightArea: auxiliaryTopRightArea
-        ) else {
-            return false
-        }
+        ) else { return false }
         let region = activeMenuBarRegion(
             focusSlotRect: focusSlotRect,
             screenFrame: screenFrame,
             auxiliaryTopLeftArea: auxiliaryTopLeftArea,
             auxiliaryTopRightArea: auxiliaryTopRightArea
         )
-        return focusSlotRect.minX >= region.minX - 2
-            && focusSlotRect.maxX <= region.maxX + 2
+        return focusSlotRect.minX >= region.minX - 2 && focusSlotRect.maxX <= region.maxX + 2
     }
 
-    /// Places a compact `12×12` clickable badge inside the top-right corner
-    /// of the Focus icon slot, keeping the lower-left crescent clickable.
-    static func badgePanelFrame(for focusSlotRect: CGRect) -> CGRect {
-        let centerX = focusSlotRect.midX + badgeOffsetFromFocusCenter.x
-        let centerY = focusSlotRect.midY + badgeOffsetFromFocusCenter.y
+    static func isMenuBarVisible(
+        on screenFrame: CGRect,
+        menuBarAXRects: [CGRect]?,
+        primaryScreenHeight: CGFloat
+    ) -> Bool {
+        guard let menuBarAXRects, primaryScreenHeight > 0 else { return true }
+        let minWidth = min(screenFrame.width * 0.5, 200)
+        return menuBarAXRects.contains { axRect in
+            let rect = appKitRect(fromAXRect: axRect, primaryScreenHeight: primaryScreenHeight)
+            return rect.width >= minWidth
+                && rect.maxY >= screenFrame.maxY - 6
+                && rect.minY < screenFrame.maxY - 2
+                && rect.maxX > screenFrame.minX
+                && rect.minX < screenFrame.maxX
+        }
+    }
+
+    /// Places a compact `10×10` clickable superscript badge immediately to the
+    /// top-right of the Focus icon slot so it never overlaps any Focus mode glyph
+    /// while staying clear of the neighboring menu-bar item.
+    static func badgePanelFrame(for focusSlotRect: CGRect, offset: CGPoint = badgeOffsetFromFocusCenter) -> CGRect {
+        let centerX = focusSlotRect.midX + offset.x
+        let centerY = focusSlotRect.midY + offset.y
         return CGRect(
             x: (centerX - badgePanelSize.width / 2).rounded(),
             y: (centerY - badgePanelSize.height / 2).rounded(),
@@ -123,8 +126,8 @@ enum FocusMenuBarDockLayout {
         )
     }
 
-    /// Full menu-bar band scroll/swipe hit zone over the Focus icon.
-    static func scrollHitRect(for focusSlotRect: CGRect) -> CGRect {
-        focusSlotRect.insetBy(dx: -3, dy: -8)
+    /// Full menu-bar band scroll/swipe hit zone over the Focus icon and docked badge.
+    static func scrollHitRect(for focusSlotRect: CGRect, offset: CGPoint = badgeOffsetFromFocusCenter) -> CGRect {
+        focusSlotRect.insetBy(dx: -3, dy: -8).union(badgePanelFrame(for: focusSlotRect, offset: offset))
     }
 }

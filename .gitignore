@@ -23,5 +23,6 @@ Packages/
 *.profraw
 
 # Agent / editor local state (not source of truth)
+.agents/
 .serena/
 hive/

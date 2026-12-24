@@ -53,50 +53,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             sleepController: sleepPolicyController
         )
         self.scheduleCoordinator = scheduleCoordinator
+        if focusApplicationStore.selectedTarget?.isSystemFocusTarget == true {
+            focusApplicationStore.selectedTarget = nil
+        }
         let focusSessionController = FocusSessionController(
             sleepController: focusSleepAssertionController,
             targetStore: focusApplicationStore,
             energySettings: focusEnergySettings
         )
+        if !Self.isRunningUnitTests {
+            focusSessionController.restoreOrphanedResourcesIfInactive()
+        }
         let focusLowPowerModeCoordinator = FocusLowPowerModeCoordinator()
         focusLowPowerModeCoordinator.onFailure = { [weak self] error in
             NSLog("Sleep could not update battery Low Power Mode: %@", error.localizedDescription)
             self?.presentFocusError(SleepModeStrings.lowPowerModeErrorMessage, title: SleepModeStrings.lowPowerModeErrorTitle)
         }
         self.focusLowPowerModeCoordinator = focusLowPowerModeCoordinator
-        focusSleepAssertionController.setFocusApplication(focusApplicationStore.selectedTarget)
-        focusSessionController.onPowerAssertionFailure = { [weak self] error in
-            self?.presentFocusError(error.localizedDescription)
-        }
-        focusSessionController.onStateChange = { [weak self] in
-            self?.updateFocusLowPowerMode()
-        }
+        focusSleepAssertionController.setFocusApplications(focusApplicationStore.selectedTargets)
+        focusSessionController.onPowerAssertionFailure = { [weak self] error in self?.presentFocusError(error.localizedDescription) }
+        focusSessionController.onStateChange = { [weak self] in self?.updateFocusLowPowerMode() }
         self.focusSessionController = focusSessionController
         let dockController = Self.isRunningUnitTests ? nil : FocusMenuBarDockController()
+        // Never hide other apps' windows; Focus lowers their energy usage invisibly.
         focusEnergySettings.hidesOtherApplications = false
         menuController = SleepMenuController(
             statusItem: item,
             sleepController: sleepPolicyController,
-            populateSettingsMenu: { [weak self] menu in
-                self?.settingsWindowController?.populateMenu(menu)
-            },
-            // The menu population below reloads settings exactly once, after
-            // the previous menu has closed.
+            populateSettingsMenu: { [weak self] menu in self?.settingsWindowController?.populateMenu(menu) },
             showSettings: {},
             loginItemManager: loginItemController,
             dockController: dockController,
-            onManualPolicyChange: { policy in
-                scheduleStore.saveManualPolicy(policy)
-            }
+            onManualPolicyChange: { policy in scheduleStore.saveManualPolicy(policy) }
         )
+        menuController?.updateScheduleEnabled(scheduleCoordinator.schedule.isEnabled)
         settingsWindowController = SleepSettingsWindowController(
             scheduleManager: scheduleCoordinator,
             loginItemManager: loginItemController,
             permissionManager: SystemSleepPermissionController(),
             focusApplicationStore: focusApplicationStore,
-            onFocusApplicationChange: { [weak self] target in
-                self?.focusSleepAssertionController.setFocusApplication(target)
-                self?.focusSessionController?.selectedTargetDidChange(target)
+            focusStatusDetail: { [weak self] targets in
+                self?.focusStatusDetail(for: targets)
+                    ?? String(format: SleepSettingsStrings.focusStatusActive, targets.first?.displayName ?? "")
+            },
+            focusStatusTooltip: { [weak self] targets in self?.focusStatusTooltip(for: targets) ?? "" },
+            onScheduleEnabledChange: { [weak self] in self?.menuController?.updateScheduleEnabled($0) },
+            onFocusApplicationChange: { [weak self] targets in
+                self?.focusSleepAssertionController.setFocusApplications(targets)
+                self?.focusSessionController?.selectedTargetsDidChange(targets)
             }
         )
         observeFocusSessionEvents()
@@ -108,12 +112,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     return
                 }
                 self.currentSystemSleepPolicy = policy
-                focusSessionController.synchronize(with: policy)
-                if scheduleStore.loadManualPolicy() == nil {
-                    scheduleStore.saveManualPolicy(policy)
+                let savedManual = scheduleStore.loadManualPolicy()
+                if !scheduleCoordinator.schedule.isEnabled, let savedManual, savedManual != policy {
+                    self.sleepPolicyController.setPolicy(savedManual) { applyResult in
+                        if case .success(let applied) = applyResult {
+                            self.currentSystemSleepPolicy = applied
+                            focusSessionController.synchronize(with: applied)
+                        } else {
+                            focusSessionController.synchronize(with: policy)
+                        }
+                    }
+                } else {
+                    if savedManual == nil { scheduleStore.saveManualPolicy(policy) }
+                    focusSessionController.synchronize(with: policy)
                 }
             }
             scheduleCoordinator.start()
+            FocusApplicationResourceSampler.warm(NSWorkspace.shared.runningApplications.filter { !$0.isTerminated && ($0.activationPolicy == .regular || $0.bundleIdentifier == FocusApplicationTarget.dopplerManagerBundleIdentifier) }.map(\.processIdentifier))
         }
     }
 
@@ -172,27 +187,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
                       let id = app.bundleIdentifier else { return }
                 let path = app.bundleURL?.standardizedFileURL.path ?? ""
+                let pid = app.processIdentifier
                 MainActor.assumeIsolated {
                     guard let focus = self?.focusSessionController else { return }
                     switch name {
                     case NSWorkspace.didTerminateApplicationNotification:
-                        focus.applicationDidTerminate(bundleIdentifier: id, applicationPath: path)
+                        focus.applicationDidTerminate(
+                            bundleIdentifier: id,
+                            applicationPath: path,
+                            processIdentifier: pid
+                        )
                     case NSWorkspace.didLaunchApplicationNotification:
                         focus.applicationDidLaunch(bundleIdentifier: id, applicationPath: path)
                     default:
-                        focus.applicationDidActivate(bundleIdentifier: id, applicationPath: path)
+                        focus.applicationDidActivate(
+                            bundleIdentifier: id,
+                            applicationPath: path,
+                            processIdentifier: pid
+                        )
                     }
                 }
             })
         }
     }
 
+    private func focusStatusDetail(for targets: [FocusApplicationTarget]) -> String {
+        let first = targets.first?.displayName ?? ""
+        let shortName = targets.count <= 1 ? first : "\(first) +\(targets.count - 1)"
+        guard let focusSessionController else { return String(format: SleepSettingsStrings.focusStatusActive, shortName) }
+        if focusSessionController.isActive {
+            let apps = focusSessionController.quiescedApplicationCount, threads = focusSessionController.throttledThreadCount
+            if apps > 0, threads > 0 { return String(format: SleepSettingsStrings.focusStatusPausedThreads, shortName, apps, threads) }
+            if apps > 0 { return String(format: SleepSettingsStrings.focusStatusPausedApps, shortName, apps) }
+            return String(format: SleepSettingsStrings.focusStatusActive, shortName)
+        }
+        switch focusSessionController.pauseReason {
+        case .sleepAllowed: return String(format: SleepSettingsStrings.focusStatusSleepOn, shortName)
+        case .appNotRunning: return String(format: SleepSettingsStrings.focusStatusWaiting, shortName)
+        case .lowBattery: return String(format: SleepSettingsStrings.focusStatusLowBattery, shortName)
+        case .thermalPressure: return String(format: SleepSettingsStrings.focusStatusThermal, shortName)
+        case .none: return String(format: SleepSettingsStrings.focusStatusActive, shortName)
+        }
+    }
+
+    private func focusStatusTooltip(for targets: [FocusApplicationTarget]) -> String {
+        let names = targets.map(\.displayName).joined(separator: ", ")
+        let base = String(format: targets.count == 1 ? SleepSettingsStrings.focusApplicationSelected : SleepSettingsStrings.focusApplicationsSelected, names)
+        guard let focusSessionController, focusSessionController.isActive else { return base }
+        let apps = focusSessionController.quiescedApplicationCount, threads = focusSessionController.throttledThreadCount
+        guard apps > 0 else { return base }
+        return "\(base)\n\(threads > 0 ? String(format: SleepSettingsStrings.focusBackgroundThreadsSummary, apps, threads) : String(format: SleepSettingsStrings.focusBackgroundSummary, apps))"
+    }
+
     private func updateFocusLowPowerMode() {
-        focusLowPowerModeCoordinator?.update(
-            sleepIsPrevented: currentSystemSleepPolicy == .preventSystemSleep,
-            target: focusApplicationStore.selectedTarget,
-            focusSession: focusSessionController
-        )
+        focusLowPowerModeCoordinator?.update(sleepIsPrevented: currentSystemSleepPolicy == .preventSystemSleep,
+            target: focusApplicationStore.selectedTarget, focusSession: focusSessionController)
+        settingsWindowController?.refreshFocusApplicationStatus()
     }
 
     private func presentFocusError(_ message: String, title: String = SleepModeStrings.focusErrorTitle) {
@@ -244,7 +294,6 @@ struct ToggleSleepModeIntent: AppIntent {
         return .result(value: isSleepAllowed, dialog: IntentDialog(dialogMessage))
     }
 }
-
 struct SetSleepModeIntent: AppIntent {
     static let title: LocalizedStringResource = "shortcuts.set.title"
     static let description = IntentDescription("shortcuts.set.description")
@@ -268,7 +317,6 @@ struct SetSleepModeIntent: AppIntent {
         return .result(value: isSleepAllowed, dialog: IntentDialog(dialogMessage))
     }
 }
-
 struct GetSleepStatusIntent: AppIntent {
     static let title: LocalizedStringResource = "shortcuts.get.title"
     static let description = IntentDescription("shortcuts.get.description")

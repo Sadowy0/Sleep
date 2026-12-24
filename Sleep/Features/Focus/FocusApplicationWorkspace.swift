@@ -17,11 +17,18 @@ struct FocusRunningApplication: Equatable, Sendable {
 
 @MainActor
 protocol FocusApplicationWorkspaceManaging: AnyObject {
+    var frontmostApplication: FocusRunningApplication? { get }
     func runningApplications(matching target: FocusApplicationTarget) -> [FocusRunningApplication]
     func regularApplications() -> [FocusRunningApplication]
+    func dopplerSystemApplications(under instancesRootPath: String) -> [FocusRunningApplication]
     func activate(_ application: FocusRunningApplication)
     func hide(_ application: FocusRunningApplication) -> Bool
     func unhide(_ application: FocusRunningApplication) -> Bool
+}
+
+extension FocusApplicationWorkspaceManaging {
+    var frontmostApplication: FocusRunningApplication? { nil }
+    func dopplerSystemApplications(under instancesRootPath: String) -> [FocusRunningApplication] { [] }
 }
 
 @MainActor
@@ -30,6 +37,15 @@ final class NSWorkspaceFocusApplicationWorkspace: FocusApplicationWorkspaceManag
 
     init(workspace: NSWorkspace = .shared) {
         self.workspace = workspace
+    }
+
+    var frontmostApplication: FocusRunningApplication? {
+        guard let application = workspace.frontmostApplication,
+              application.bundleIdentifier != nil,
+              !application.isTerminated else {
+            return nil
+        }
+        return snapshot(for: application)
     }
 
     func runningApplications(matching target: FocusApplicationTarget) -> [FocusRunningApplication] {
@@ -53,6 +69,20 @@ final class NSWorkspaceFocusApplicationWorkspace: FocusApplicationWorkspaceManag
                 return nil
             }
             return snapshot(for: application)
+        }
+    }
+
+    func dopplerSystemApplications(under instancesRootPath: String) -> [FocusRunningApplication] {
+        workspace.runningApplications.compactMap { application in
+            guard let bundleIdentifier = application.bundleIdentifier,
+                  !application.isTerminated else {
+                return nil
+            }
+            let path = application.bundleURL?.standardizedFileURL.path ?? ""
+            let isDoppler = bundleIdentifier == FocusApplicationTarget.dopplerManagerBundleIdentifier
+                || path == "/Applications/Doppler/Doppler.app"
+                || FocusApplicationTarget.isDopplerInstanceApplication(path, under: instancesRootPath)
+            return isDoppler ? snapshot(for: application) : nil
         }
     }
 
