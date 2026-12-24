@@ -7,6 +7,12 @@
         "pl": { "stringUnit": { "state": "translated", "value": "Ikona Focus przy braku rozpoznania" } }
       }
     },
+    "sleep.focusBadge.enableFullDiskAccess": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Enable automatic detection (Full Disk Access)…" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Włącz automatyczne wykrywanie (Pełny dostęp do dysku)…" } }
+      }
+    },
     "sleep.focusBadge.symbol.bed.double": {
       "localizations": {
         "en": { "stringUnit": { "state": "translated", "value": "Bed outline" } },

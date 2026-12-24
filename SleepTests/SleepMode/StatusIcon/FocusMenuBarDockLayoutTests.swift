@@ -142,6 +142,18 @@ final class FocusMenuBarDockLayoutTests: XCTestCase {
         let slot = CGRect(x: 1380, y: 1138.5, width: 22, height: 22)
         let badge = FocusMenuBarDockLayout.badgePanelFrame(for: slot, offset: moon)
         XCTAssertTrue(FocusMenuBarDockLayout.scrollHitRect(for: slot, offset: moon).contains(badge))
+
+        // Every primary macOS 27 Focus mode has an individual, clear superscript offset inside the gap.
+        let primaryModes: [FocusMenuBarGlyph] = [.moon, .bed, .closedBook, .fitness, .appleMindfulness, .personLanyardCard, .rocket, .personal, .driving]
+        for glyph in primaryModes {
+            let off = FocusMenuBarGlyphPlacement.offset(for: glyph)
+            XCTAssertGreaterThanOrEqual(off.x, 5.0, "\(glyph) too far left: \(off)")
+            XCTAssertLessThanOrEqual(off.x, 14.5, "\(glyph) too close to next icon: \(off)")
+            XCTAssertGreaterThanOrEqual(off.y, 2.0, "\(glyph) too low: \(off)")
+            XCTAssertLessThanOrEqual(off.y, 8.5, "\(glyph) too high: \(off)")
+            print("FOCUS_OFFSET \(glyph.rawValue) = (\(off.x), \(off.y))")
+        }
+        XCTAssertLessThan(moon.x, FocusMenuBarGlyphPlacement.offset(for: .bed).x)
     }
 
     func testFocusGlyphRecognitionHandlesLocalizedAndCustomNames() {

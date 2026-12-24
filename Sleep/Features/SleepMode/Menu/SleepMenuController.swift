@@ -175,7 +175,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate, SleepMenuSystemEventO
             menu.removeAllItems()
             populateSettingsMenu?(menu)
             menu.addItem(.separator())
-            menu.addItem(FocusMenuBarGlyphMenu.shared.makeMenuItem())
+            menu.addItem(FocusMenuBarGlyphMenu.shared.makeMenuItem(focusDatabaseAccessDenied: dockController?.isFocusDatabaseAccessDenied ?? false))
             if let dockController, !dockController.isAccessibilityTrusted {
                 if !menu.items.isEmpty { menu.addItem(.separator()) }
                 let axItem = NSMenuItem(title: "Enable Focus Dock (Accessibility)…", action: #selector(openAccessibilityForFocusDock), keyEquivalent: "")

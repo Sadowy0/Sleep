@@ -15,6 +15,8 @@ final class FocusMenuBarDockController {
     var isMenuOpen: @MainActor () -> Bool = { false }
 
     private(set) var isDocked = false
+    private(set) var isFocusDatabaseAccessDenied = false
+    private var lastGlyphLogKey: String?
     private var hasEverDocked = false
     private var currentPolicy: SleepPolicy?
     private var isScheduleEnabled = false
@@ -149,7 +151,10 @@ final class FocusMenuBarDockController {
         ]
         workspaceObservers = wakeNames.map { name in
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in self?.isPollingPaused = false; self?.requestProbe() }
+                Task { @MainActor in
+                    FocusMenuBarAnchorTracker.invalidateDatabaseCache()
+                    self?.isPollingPaused = false; self?.requestProbe()
+                }
             }
         }
         for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
@@ -174,7 +179,7 @@ final class FocusMenuBarDockController {
         }
         focusObservers = ["_NSDoNotDisturbEnabledNotification", "_NSDoNotDisturbDisabledNotification"].map { raw in
             distributed.addObserver(forName: Notification.Name(raw), object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in self?.requestProbe() }
+                Task { @MainActor in FocusMenuBarAnchorTracker.invalidateDatabaseCache(); self?.requestProbe() }
             }
         }
     }
@@ -199,11 +204,18 @@ final class FocusMenuBarDockController {
         onTogglePolicy?()
     }
     private func apply(_ snapshot: FocusMenuBarAnchorSnapshot) {
+        isFocusDatabaseAccessDenied = snapshot.focusDatabaseAccessDenied
         let fallback = UserDefaults.standard.string(forKey: FocusMenuBarGlyphPreference.key)
         currentFocusGlyph = FocusMenuBarGlyphPreference.resolve(snapshot.glyph, fallback: fallback)
         currentFocusSymbolName = (snapshot.glyph == .unknown && snapshot.detectedSymbolName != nil)
             ? snapshot.detectedSymbolName
             : (snapshot.glyph != .unknown ? snapshot.glyph.rawValue : nil)
+        let offset = FocusMenuBarGlyphPlacement.offset(for: currentFocusSymbolName, fallbackGlyph: currentFocusGlyph)
+        let glyphKey = "\(currentFocusSymbolName ?? "unknown")|\(snapshot.focusDatabaseStatus)|\(offset.x),\(offset.y)"
+        if lastGlyphLogKey != glyphKey {
+            lastGlyphLogKey = glyphKey
+            logger.notice("focusGlyph symbol=\(self.currentFocusSymbolName ?? "unknown", privacy: .public) offset=(\(offset.x, privacy: .public),\(offset.y, privacy: .public)) db=\(snapshot.focusDatabaseStatus, privacy: .public) denied=\(snapshot.focusDatabaseAccessDenied, privacy: .public)")
+        }
         guard snapshot.hostRunning, snapshot.accessibilityTrusted else {
             hasEverDocked = false
             resetAnchorState()

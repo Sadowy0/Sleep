@@ -6,10 +6,18 @@ import QuartzCore
 final class FocusMenuBarGlyphMenu: NSObject {
     static let shared = FocusMenuBarGlyphMenu()
 
-    func makeMenuItem() -> NSMenuItem {
+    func makeMenuItem(focusDatabaseAccessDenied: Bool = false) -> NSMenuItem {
         let title = NSLocalizedString("sleep.focusBadge.placement", value: "Focus icon when undetected", comment: "")
         let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         let menu = NSMenu(title: title)
+        if focusDatabaseAccessDenied {
+            let fdaTitle = NSLocalizedString("sleep.focusBadge.enableFullDiskAccess",
+                value: "Enable automatic detection (Full Disk Access)…", comment: "")
+            let fdaItem = NSMenuItem(title: fdaTitle, action: #selector(openFullDiskAccessSettings), keyEquivalent: "")
+            fdaItem.target = self
+            menu.addItem(fdaItem)
+            menu.addItem(.separator())
+        }
         let selected = UserDefaults.standard.string(forKey: FocusMenuBarGlyphPreference.key) ?? ""
         for glyph in [FocusMenuBarGlyph.unknown] + FocusMenuBarGlyph.allCases.filter({ $0 != .unknown }) {
             let key = glyph == .unknown ? "sleep.focusBadge.automatic" : "sleep.focusBadge.symbol.\(glyph.rawValue)"
@@ -24,6 +32,13 @@ final class FocusMenuBarGlyphMenu: NSObject {
         }
         item.submenu = menu
         return item
+    }
+
+    @objc private func openFullDiskAccessSettings() {
+        FocusMenuBarAnchorTracker.invalidateDatabaseCache()
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     @objc private func selectGlyph(_ sender: NSMenuItem) {

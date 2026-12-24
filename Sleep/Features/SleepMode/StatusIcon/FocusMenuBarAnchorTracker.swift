@@ -9,6 +9,8 @@ struct FocusMenuBarAnchorSnapshot: Equatable, Sendable {
     var glyph: FocusMenuBarGlyph = .unknown
     var detectedSymbolName: String? = nil
     var onScreenMenuBarAXRects: [CGRect]? = nil
+    var focusDatabaseAccessDenied: Bool = false
+    var focusDatabaseStatus: String = "unused"
 }
 
 /// Read-only Accessibility probe for macOS system Focus icon bounds.
@@ -30,9 +32,19 @@ enum FocusMenuBarAnchorTracker {
     nonisolated(unsafe) private static var cachedAssertionsMTime: Date?
     nonisolated(unsafe) private static var cachedActiveModeID: String?
     nonisolated(unsafe) private static var cachedAssertionsReadable = true
+    nonisolated(unsafe) private static var cachedAssertionsRetryAfter: Date = .distantPast
+    nonisolated(unsafe) private static var cachedAssertionsStatus = "unused"
     nonisolated(unsafe) private static var cachedModesMTime: Date?
     nonisolated(unsafe) private static var cachedModeMap: [String: (symbol: String, name: String)] = [:]
     private static let probeLock = NSLock()
+
+    static func invalidateDatabaseCache() {
+        probeLock.lock()
+        cachedAssertionsMTime = nil
+        cachedAssertionsRetryAfter = .distantPast
+        cachedModesMTime = nil
+        probeLock.unlock()
+    }
 
     static func probe() -> FocusMenuBarAnchorSnapshot {
         let menuBarRects = onScreenMenuBarAXRects()
@@ -68,12 +80,14 @@ enum FocusMenuBarAnchorTracker {
                 focusSlotAXRects: [cached.rect],
                 glyph: cached.glyph,
                 detectedSymbolName: cached.symbolName,
-                onScreenMenuBarAXRects: menuBarRects
+                onScreenMenuBarAXRects: menuBarRects,
+                focusDatabaseAccessDenied: cached.dbDenied,
+                focusDatabaseStatus: cached.dbStatus
             )
         }
 
         var rects: [CGRect] = []
-        var resolved: (glyph: FocusMenuBarGlyph, symbolName: String?) = (.unknown, nil)
+        var resolved: (glyph: FocusMenuBarGlyph, symbolName: String?, dbDenied: Bool, dbStatus: String) = (.unknown, nil, false, "unused")
         for app in hostApps {
             if let found = focusItem(for: app.processIdentifier) {
                 cache(element: found.element, hostPID: app.processIdentifier)
@@ -89,7 +103,9 @@ enum FocusMenuBarAnchorTracker {
             focusSlotAXRects: rects,
             glyph: resolved.glyph,
             detectedSymbolName: resolved.symbolName,
-            onScreenMenuBarAXRects: menuBarRects
+            onScreenMenuBarAXRects: menuBarRects,
+            focusDatabaseAccessDenied: resolved.dbDenied,
+            focusDatabaseStatus: resolved.dbStatus
         )
     }
 
@@ -112,7 +128,7 @@ enum FocusMenuBarAnchorTracker {
 
     private static func readCachedRect(
         validHostPIDs: Set<pid_t>
-    ) -> (rect: CGRect, glyph: FocusMenuBarGlyph, symbolName: String?)? {
+    ) -> (rect: CGRect, glyph: FocusMenuBarGlyph, symbolName: String?, dbDenied: Bool, dbStatus: String)? {
         probeLock.lock()
         let element = cachedElement
         let pid = cachedHostPID
@@ -126,31 +142,33 @@ enum FocusMenuBarAnchorTracker {
             return nil
         }
         let resolved = focusGlyph(for: element)
-        return (rect, resolved.glyph, resolved.symbolName)
+        return (rect, resolved.glyph, resolved.symbolName, resolved.dbDenied, resolved.dbStatus)
     }
 
-    private static func focusGlyph(for element: AXUIElement) -> (glyph: FocusMenuBarGlyph, symbolName: String?) {
+    private static func focusGlyph(
+        for element: AXUIElement
+    ) -> (glyph: FocusMenuBarGlyph, symbolName: String?, dbDenied: Bool, dbStatus: String) {
         let info = glyphInfo(for: element)
         let axGlyph = FocusMenuBarGlyph.resolve(labels: info.labels)
-        if axGlyph != .unknown { return (axGlyph, axGlyph.rawValue) }
+        if axGlyph != .unknown { return (axGlyph, axGlyph.rawValue, false, "ax") }
         var childrenValue: AnyObject?
         if AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &childrenValue) == .success,
            let children = childrenValue as? [AXUIElement] {
             for child in children.prefix(4) {
                 AXUIElementSetMessagingTimeout(child, elementTimeout)
                 let childGlyph = FocusMenuBarGlyph.resolve(labels: glyphInfo(for: child).labels)
-                if childGlyph != .unknown { return (childGlyph, childGlyph.rawValue) }
+                if childGlyph != .unknown { return (childGlyph, childGlyph.rawValue, false, "ax") }
             }
         }
-        // Opportunistic read-only lookup of the active Focus mode from DoNotDisturb DB.
-        if let dbResolved = readDoNotDisturbGlyph() {
-            return dbResolved
+        let db = readDoNotDisturbGlyph()
+        if let glyph = db.glyph {
+            return (glyph, db.symbolName, false, db.status)
         }
         // macOS dims the inactive Focus crescent moon to ~0.45 alpha.
         if let alpha = info.foregroundAlpha, alpha <= 0.6 {
-            return (.moon, FocusMenuBarGlyph.moon.rawValue)
+            return (.moon, FocusMenuBarGlyph.moon.rawValue, db.denied, db.status)
         }
-        return (.unknown, nil)
+        return (.unknown, nil, db.denied, db.status)
     }
 
     private static func glyphInfo(for element: AXUIElement) -> (labels: [String], foregroundAlpha: CGFloat?) {
@@ -177,79 +195,90 @@ enum FocusMenuBarAnchorTracker {
         return (labels, alpha)
     }
 
-    private static func readDoNotDisturbGlyph() -> (glyph: FocusMenuBarGlyph, symbolName: String?)? {
+    private static func isPermissionError(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        if nsError.domain == NSCocoaErrorDomain && nsError.code == NSFileReadNoPermissionError { return true }
+        if nsError.domain == NSPOSIXErrorDomain && (nsError.code == Int(EPERM) || nsError.code == Int(EACCES)) { return true }
+        if let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? NSError { return isPermissionError(underlying) }
+        return false
+    }
+
+    private static func readDoNotDisturbGlyph() -> (glyph: FocusMenuBarGlyph?, symbolName: String?, denied: Bool, status: String) {
         let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/DoNotDisturb/DB")
         let assertionsURL = dir.appendingPathComponent("Assertions.json")
         let configsURL = dir.appendingPathComponent("ModeConfigurations.json")
+        let now = Date()
         guard let aAttrs = try? FileManager.default.attributesOfItem(atPath: assertionsURL.path),
               let aMTime = aAttrs[.modificationDate] as? Date else {
-            return nil
+            return (nil, nil, false, "missing")
         }
-
         probeLock.lock()
-        let needAssertions = cachedAssertionsMTime != aMTime
+        let needAssertions = cachedAssertionsMTime != aMTime || (!cachedAssertionsReadable && now >= cachedAssertionsRetryAfter)
         var activeModeID = cachedActiveModeID
         var assertionsReadable = cachedAssertionsReadable
+        var status = cachedAssertionsStatus
         probeLock.unlock()
-
         if needAssertions {
-            guard let data = try? Data(contentsOf: assertionsURL),
-                  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let entries = object["data"] as? [[String: Any]] else {
+            do {
+                let data = try Data(contentsOf: assertionsURL)
+                guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let entries = object["data"] as? [[String: Any]] else {
+                    throw CocoaError(.propertyListReadCorrupt)
+                }
+                activeModeID = entries.compactMap { $0["storeAssertionRecords"] as? [[String: Any]] }
+                    .flatMap { $0 }
+                    .compactMap { ($0["assertionDetails"] as? [String: Any])?["assertionDetailsModeIdentifier"] as? String }
+                    .last
+                assertionsReadable = true; status = "ok:\(activeModeID ?? "none")"
                 probeLock.lock()
-                cachedAssertionsMTime = aMTime
-                cachedAssertionsReadable = false
-                cachedActiveModeID = nil
+                cachedAssertionsMTime = aMTime; cachedAssertionsReadable = true
+                cachedActiveModeID = activeModeID; cachedAssertionsStatus = status; cachedAssertionsRetryAfter = .distantPast
                 probeLock.unlock()
-                return nil
+            } catch {
+                let denied = isPermissionError(error)
+                let nsError = error as NSError
+                status = "\(denied ? "denied" : "err"):\(nsError.domain):\(nsError.code)"
+                probeLock.lock()
+                cachedAssertionsMTime = aMTime; cachedAssertionsReadable = false
+                cachedActiveModeID = nil; cachedAssertionsStatus = status
+                cachedAssertionsRetryAfter = now.addingTimeInterval(denied ? 3.0 : 1.0)
+                probeLock.unlock()
+                return (nil, nil, denied, status)
             }
-            activeModeID = entries
-                .compactMap { $0["storeAssertionRecords"] as? [[String: Any]] }
-                .flatMap { $0 }
-                .compactMap { ($0["assertionDetails"] as? [String: Any])?["assertionDetailsModeIdentifier"] as? String }
-                .last
-            assertionsReadable = true
-            probeLock.lock()
-            cachedAssertionsMTime = aMTime
-            cachedAssertionsReadable = true
-            cachedActiveModeID = activeModeID
-            probeLock.unlock()
         }
-
-        guard assertionsReadable else { return nil }
-        guard let activeModeID else { return (.moon, FocusMenuBarGlyph.moon.rawValue) }
-
+        guard assertionsReadable else { return (nil, nil, status.hasPrefix("denied"), status) }
+        guard let activeModeID else { return (.moon, FocusMenuBarGlyph.moon.rawValue, false, status) }
         var modeMap: [String: (symbol: String, name: String)] = [:]
         if let cAttrs = try? FileManager.default.attributesOfItem(atPath: configsURL.path),
            let cMTime = cAttrs[.modificationDate] as? Date {
-            probeLock.lock()
-            let needModes = cachedModesMTime != cMTime
-            modeMap = cachedModeMap
-            probeLock.unlock()
-            if needModes,
-               let data = try? Data(contentsOf: configsURL),
-               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let entries = object["data"] as? [[String: Any]] {
-                var parsed: [String: (symbol: String, name: String)] = [:]
-                for entry in entries {
-                    guard let configs = entry["modeConfigurations"] as? [String: [String: Any]] else { continue }
-                    for (id, raw) in configs {
-                        guard let mode = raw["mode"] as? [String: Any],
-                              let symbol = mode["symbolImageName"] as? String else { continue }
-                        parsed[id] = (symbol, (mode["name"] as? String) ?? "")
+            probeLock.lock(); let needModes = cachedModesMTime != cMTime; modeMap = cachedModeMap; probeLock.unlock()
+            if needModes {
+                do {
+                    let data = try Data(contentsOf: configsURL)
+                    if let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                       let entries = object["data"] as? [[String: Any]] {
+                        var parsed: [String: (symbol: String, name: String)] = [:]
+                        for entry in entries {
+                            guard let configs = entry["modeConfigurations"] as? [String: [String: Any]] else { continue }
+                            for (id, raw) in configs {
+                                guard let mode = raw["mode"] as? [String: Any],
+                                      let symbol = mode["symbolImageName"] as? String else { continue }
+                                parsed[id] = (symbol, (mode["name"] as? String) ?? "")
+                            }
+                        }
+                        modeMap = parsed
+                        probeLock.lock(); cachedModesMTime = cMTime; cachedModeMap = parsed; probeLock.unlock()
                     }
+                } catch {
+                    let denied = isPermissionError(error)
+                    let nsError = error as NSError
+                    return (nil, nil, denied, "cfg-\(denied ? "denied" : "err"):\(nsError.domain):\(nsError.code)")
                 }
-                modeMap = parsed
-                probeLock.lock()
-                cachedModesMTime = cMTime
-                cachedModeMap = parsed
-                probeLock.unlock()
             }
         }
-
-        guard let mode = modeMap[activeModeID] else { return nil }
+        guard let mode = modeMap[activeModeID] else { return (nil, nil, false, "unmapped:\(activeModeID)") }
         let matched = FocusMenuBarGlyph.resolve(labels: [mode.symbol, mode.name])
-        return (matched, mode.symbol)
+        return (matched, mode.symbol, false, "ok:\(mode.symbol)")
     }
 
     private static func cache(element: AXUIElement, hostPID: pid_t) {
