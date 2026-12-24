@@ -28,12 +28,11 @@ final class SleepMenuControllerTests: XCTestCase {
         XCTAssertNil(statusItem.menu)
         let items = controller.settingsMenuItems
         XCTAssertEqual(populateCount, 1)
-        XCTAssertEqual(items.count, 5)
+        XCTAssertEqual(items.count, 3)
         XCTAssertEqual(items[0].title, SleepSettingsStrings.focusApplicationTitle)
         XCTAssertTrue(items[1].isSeparatorItem)
         XCTAssertEqual(items[2].title, SleepSettingsStrings.scheduleTitle)
-        XCTAssertTrue(items[3].isSeparatorItem)
-        XCTAssertNotNil(items[4].submenu)
+        XCTAssertFalse(items.contains { $0.submenu != nil })
         XCTAssertFalse(items.contains { $0.title == SleepModeStrings.turnOnSleep })
         XCTAssertFalse(items.contains { $0.title == SleepModeStrings.turnOffSleep })
         XCTAssertFalse(items.contains { $0.title == SleepModeStrings.settings })
@@ -267,6 +266,24 @@ final class SleepMenuControllerTests: XCTestCase {
         controller.statusItemActivated(nil)
         XCTAssertTrue(opened)
         XCTAssertTrue(sleepController.setRequests.isEmpty)
+        withExtendedLifetime(controller) {}
+    }
+
+    func testDockedModeKeepsStandaloneStatusItemHiddenAtLaunchAndWakeUntilFallback() {
+        let item = makeStatusItem()
+        defer { NSStatusBar.system.removeStatusItem(item) }
+        item.isVisible = true
+        let dock = FocusMenuBarDockController()
+        let controller = SleepMenuController(statusItem: item, sleepController: SleepPolicyControllerSpy(currentPolicy: .preventSystemSleep), iconPresenter: SleepStatusPresenterSpy(), dockController: dock, failureAlertPresenter: { _, _ in })
+        XCTAssertFalse(item.isVisible)
+        controller.systemEventObserverDidWake()
+        controller.systemEventObserverScreenParametersDidChange()
+        XCTAssertFalse(item.isVisible)
+        dock.onDockStateChanged?(false)
+        XCTAssertTrue(item.isVisible)
+        dock.onDockStateChanged?(true)
+        XCTAssertFalse(item.isVisible)
+        dock.stop()
         withExtendedLifetime(controller) {}
     }
 

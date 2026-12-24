@@ -31,6 +31,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate, SleepMenuSystemEventO
     private var menuPresentation: MenuPresentation = .settings
     private var renderedMenuPresentation: MenuPresentation?
     private var menuIsOpen = false
+    private var dockFallbackToStandalone = false
     private var systemEventObserver: SleepMenuSystemEventObserver?
     private lazy var statusItemGestureMonitor: SleepStatusItemGestureMonitor? = {
         guard let button = statusItem.button else { return nil }
@@ -92,14 +93,15 @@ final class SleepMenuController: NSObject, NSMenuDelegate, SleepMenuSystemEventO
     }
     private func configureQuitItem() {
         quitItem.title = SleepModeStrings.quit
-        quitItem.target = self
-        quitItem.action = #selector(quitApp)
-        quitItem.keyEquivalent = ""
+        quitItem.target = self; quitItem.action = #selector(quitApp); quitItem.keyEquivalent = ""
     }
     private func configureDockController() {
         guard let dockController else { return }
+        statusItem.isVisible = false
+        dockFallbackToStandalone = false
         dockController.onDockStateChanged = { [weak self] isDocked in
             guard let self else { return }
+            self.dockFallbackToStandalone = !isDocked
             self.statusItem.isVisible = !isDocked
             if !isDocked { self.iconPresenter.refresh(animate: false) }
         }
@@ -164,9 +166,7 @@ final class SleepMenuController: NSObject, NSMenuDelegate, SleepMenuSystemEventO
             }
             menu.addItem(.separator())
             quitItem.title = SleepModeStrings.quit
-            quitItem.target = self
-            quitItem.action = #selector(quitApp)
-            quitItem.keyEquivalent = ""
+            quitItem.target = self; quitItem.action = #selector(quitApp); quitItem.keyEquivalent = ""
             menu.addItem(quitItem)
             renderedMenuPresentation = .context
 
@@ -174,13 +174,10 @@ final class SleepMenuController: NSObject, NSMenuDelegate, SleepMenuSystemEventO
             guard renderedMenuPresentation != .settings else { return }
             menu.removeAllItems()
             populateSettingsMenu?(menu)
-            menu.addItem(.separator())
-            menu.addItem(FocusMenuBarGlyphMenu.shared.makeMenuItem(focusDatabaseAccessDenied: dockController?.isFocusDatabaseAccessDenied ?? false))
             if let dockController, !dockController.isAccessibilityTrusted {
                 if !menu.items.isEmpty { menu.addItem(.separator()) }
                 let axItem = NSMenuItem(title: "Enable Focus Dock (Accessibility)…", action: #selector(openAccessibilityForFocusDock), keyEquivalent: "")
-                axItem.target = self
-                menu.addItem(axItem)
+                axItem.target = self; menu.addItem(axItem)
             }
             renderedMenuPresentation = .settings
         }
@@ -189,21 +186,11 @@ final class SleepMenuController: NSObject, NSMenuDelegate, SleepMenuSystemEventO
     private func openMenu(_ presentation: MenuPresentation, relativeTo anchorView: NSView? = nil) {
         menuPresentation = presentation
         if menuIsOpen {
-            rebuildMenu(for: presentation)
-            menu.update()
-            return
+            rebuildMenu(for: presentation); menu.update(); return
         }
         guard let targetView = anchorView ?? statusItem.button else { return }
-        rebuildMenu(for: presentation)
-        menu.update()
-        menu.popUp(
-            positioning: nil,
-            at: NSPoint(
-                x: targetView.bounds.minX,
-                y: targetView.isFlipped ? targetView.bounds.maxY : targetView.bounds.minY
-            ),
-            in: targetView
-        )
+        rebuildMenu(for: presentation); menu.update()
+        menu.popUp(positioning: nil, at: NSPoint(x: targetView.bounds.minX, y: targetView.isFlipped ? targetView.bounds.maxY : targetView.bounds.minY), in: targetView)
     }
 
     @objc func statusItemActivated(_ sender: Any?) {
@@ -235,25 +222,30 @@ final class SleepMenuController: NSObject, NSMenuDelegate, SleepMenuSystemEventO
 
     @objc func quitApp() { NSApp.terminate(nil) }
 
-    func updateScheduleEnabled(_ enabled: Bool) {
-        dockController?.updateScheduleEnabled(enabled)
-    }
-
-    @objc private func openAccessibilityForFocusDock() {
-        dockController?.openAccessibilitySettings()
-    }
+    func updateScheduleEnabled(_ enabled: Bool) { dockController?.updateScheduleEnabled(enabled) }
+    func updateBadgePlacement(_ placement: SleepMenuBarBadgePlacement) { dockController?.updatePlacement(placement) }
+    func updateIndicatorEnabled(_ enabled: Bool) { dockController?.updateIndicatorEnabled(enabled) }
+    func updateIndicatorColor(_ color: SleepMenuBarBadgeColor) { dockController?.updateIndicatorColor(color) }
+    @objc private func openAccessibilityForFocusDock() { dockController?.openAccessibilitySettings() }
 
     // MARK: - SleepMenuSystemEventObserving
 
     private func restoreStatusItem() {
-        if dockController?.isDocked == true {
-            statusItem.isVisible = false
-            dockController?.requestProbe()
-        } else if !statusItem.isVisible {
-            Logger().notice("Restoring hidden Sleep status item")
-            statusItem.isVisible = true
+        if let dockController {
+            if dockFallbackToStandalone {
+                if !statusItem.isVisible { statusItem.isVisible = true }
+                iconPresenter.refresh(animate: false)
+            } else {
+                statusItem.isVisible = false
+                dockController.requestProbe()
+            }
+        } else {
+            if !statusItem.isVisible {
+                Logger().notice("Restoring hidden Sleep status item")
+                statusItem.isVisible = true
+            }
+            iconPresenter.refresh(animate: false)
         }
-        iconPresenter.refresh(animate: false)
         refreshPolicy(silently: true)
     }
 
@@ -309,20 +301,14 @@ final class SleepMenuController: NSObject, NSMenuDelegate, SleepMenuSystemEventO
     private func displayVerifiedPolicy(_ policy: SleepPolicy, animate: Bool) {
         lastVerifiedPolicy = policy
         dockController?.updatePolicy(policy)
-        iconPresenter.display(
-            policy: policy,
-            statusDescription: SleepModeStrings.statusDescription(for: policy),
-            animate: animate
-        )
+        guard dockController == nil || dockFallbackToStandalone else { return }
+        iconPresenter.display(policy: policy, statusDescription: SleepModeStrings.statusDescription(for: policy), animate: animate)
     }
 
     private func displayUnverifiedStatus(_ statusDescription: String) {
+        guard dockController == nil || dockFallbackToStandalone else { return }
         if let lastVerifiedPolicy {
-            iconPresenter.display(
-                policy: lastVerifiedPolicy,
-                statusDescription: statusDescription,
-                animate: false
-            )
+            iconPresenter.display(policy: lastVerifiedPolicy, statusDescription: statusDescription, animate: false)
         } else {
             iconPresenter.displayPending(statusDescription: statusDescription)
         }

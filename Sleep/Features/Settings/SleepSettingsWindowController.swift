@@ -5,15 +5,26 @@ import Cocoa
 @MainActor
 final class SleepSettingsWindowController: NSObject {
     private let scheduleSection: SleepScheduleSettingsSection
+    private let indicatorSection: SleepIndicatorPlacementSection
     private let focusApplicationSection: FocusApplicationSettingsSection
     private let loginItemSection: SleepLoginItemSettingsSection
     private let permissionSection: SleepPermissionSettingsSection
     private let errorPresenter = SleepSettingsErrorPresenter()
 
     private lazy var scheduleWrapper: NSView = wrapSection(scheduleSection, width: 280)
+    private lazy var indicatorWrapper: NSView = wrapSection(indicatorSection, width: 280, vPad: 6)
+    private lazy var indicatorOptionsWrapper: NSView = wrapSection(indicatorSection.optionsRow, width: 280, vPad: 4)
     private lazy var focusApplicationWrapper: NSView = wrapSection(focusApplicationSection, width: 280)
     private lazy var loginWrapper: NSView = wrapSection(loginItemSection, width: 280)
     private lazy var permissionWrapper: NSView = wrapSection(permissionSection, width: 280)
+
+    private lazy var indicatorItem: NSMenuItem = {
+        let item = NSMenuItem(); item.view = indicatorWrapper; item.isEnabled = true; return item
+    }()
+
+    private lazy var indicatorOptionsItem: NSMenuItem = {
+        let item = NSMenuItem(); item.view = indicatorOptionsWrapper; item.isEnabled = true; return item
+    }()
 
     private lazy var scheduleItem: NSMenuItem = {
         let item = NSMenuItem()
@@ -44,6 +55,7 @@ final class SleepSettingsWindowController: NSObject {
     }()
 
     private let separatorItem = NSMenuItem.separator()
+    private let indicatorSeparatorItem = NSMenuItem.separator()
     private let permissionSeparatorItem = NSMenuItem.separator()
 
     init(
@@ -54,9 +66,24 @@ final class SleepSettingsWindowController: NSObject {
         focusStatusDetail: (@MainActor ([FocusApplicationTarget]) -> String)? = nil,
         focusStatusTooltip: (@MainActor ([FocusApplicationTarget]) -> String)? = nil,
         onScheduleEnabledChange: (@MainActor (Bool) -> Void)? = nil,
+        badgePlacementProvider: @escaping @MainActor () -> SleepMenuBarBadgePlacement = { .load() },
+        onBadgePlacementChange: (@MainActor (SleepMenuBarBadgePlacement) -> Void)? = nil,
+        indicatorEnabledProvider: @escaping @MainActor () -> Bool = { SleepMenuBarBadgePlacement.loadEnabled() },
+        onIndicatorEnabledChange: (@MainActor (Bool) -> Void)? = nil,
+        indicatorColorProvider: @escaping @MainActor () -> SleepMenuBarBadgeColor = { .load() },
+        onIndicatorColorChange: (@MainActor (SleepMenuBarBadgeColor) -> Void)? = nil,
         onFocusApplicationChange: @escaping @MainActor ([FocusApplicationTarget]) -> Void
     ) {
         scheduleSection = SleepScheduleSettingsSection(scheduleManager: scheduleManager)
+        indicatorSection = SleepIndicatorPlacementSection(
+            currentEnabled: indicatorEnabledProvider,
+            currentPlacement: badgePlacementProvider,
+            currentColor: indicatorColorProvider,
+            embedsOptionsRow: false,
+            onEnabledChange: onIndicatorEnabledChange,
+            onSelectionChange: onBadgePlacementChange,
+            onColorChange: onIndicatorColorChange
+        )
         loginItemSection = SleepLoginItemSettingsSection(
             loginItemManager: loginItemManager,
             errorPresenter: errorPresenter
@@ -99,16 +126,23 @@ final class SleepSettingsWindowController: NSObject {
             self?.updateFocusApplicationWrapperFrame()
             self?.focusApplicationItem.menu?.update()
         }
+        indicatorSection.onLayoutChange = { [weak self] in
+            guard let self else { return }
+            self.updateIndicatorWrapperFrame()
+            self.indicatorItem.menu?.update()
+        }
     }
 
     // MARK: - Public
 
     func reload() {
         scheduleSection.reload()
+        indicatorSection.reload()
         focusApplicationSection.reload()
         loginItemSection.reload()
         permissionSection.reload()
         updateScheduleWrapperFrame()
+        updateIndicatorWrapperFrame()
         updateFocusApplicationWrapperFrame()
         updatePermissionWrapperFrame()
     }
@@ -124,6 +158,20 @@ final class SleepSettingsWindowController: NSObject {
         scheduleWrapper.layoutSubtreeIfNeeded()
         scheduleWrapper.setFrameSize(scheduleWrapper.fittingSize)
         scheduleWrapper.needsDisplay = true
+    }
+
+    private func updateIndicatorWrapperFrame() {
+        let showOptions = indicatorSection.isIndicatorEnabled
+        indicatorSection.optionsRow.isHidden = !showOptions
+        indicatorOptionsItem.isHidden = !showOptions
+        indicatorWrapper.needsLayout = true
+        indicatorWrapper.layoutSubtreeIfNeeded()
+        indicatorWrapper.setFrameSize(indicatorWrapper.fittingSize)
+        indicatorOptionsWrapper.needsLayout = true
+        indicatorOptionsWrapper.layoutSubtreeIfNeeded()
+        indicatorOptionsWrapper.setFrameSize(indicatorOptionsWrapper.fittingSize)
+        indicatorWrapper.needsDisplay = true
+        indicatorOptionsWrapper.needsDisplay = true
     }
 
     private func updatePermissionWrapperFrame() {
@@ -147,6 +195,10 @@ final class SleepSettingsWindowController: NSObject {
         targetMenu.addItem(focusApplicationItem)
         targetMenu.addItem(separatorItem)
         targetMenu.addItem(scheduleItem)
+        targetMenu.addItem(indicatorSeparatorItem)
+        targetMenu.addItem(indicatorItem)
+        targetMenu.addItem(indicatorOptionsItem)
+        indicatorOptionsItem.isHidden = !indicatorSection.isIndicatorEnabled
         targetMenu.addItem(permissionSeparatorItem)
         targetMenu.addItem(permissionItem)
         let needsRepair = !permissionSection.isHidden
@@ -156,14 +208,13 @@ final class SleepSettingsWindowController: NSObject {
 
     // MARK: - Layout Helper
 
-    private func wrapSection(_ section: NSView, width: CGFloat) -> NSView {
+    private func wrapSection(_ section: NSView, width: CGFloat, vPad: CGFloat = 8) -> NSView {
         let wrapper = NSView()
         wrapper.translatesAutoresizingMaskIntoConstraints = false
         section.translatesAutoresizingMaskIntoConstraints = false
         wrapper.addSubview(section)
 
         let hPad: CGFloat = 16
-        let vPad: CGFloat = 8
 
         NSLayoutConstraint.activate([
             section.leadingAnchor.constraint(equalTo: wrapper.leadingAnchor, constant: hPad),

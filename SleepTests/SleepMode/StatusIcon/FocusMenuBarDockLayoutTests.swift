@@ -204,65 +204,16 @@ final class FocusMenuBarDockLayoutTests: XCTestCase {
     }
 
     func testSlotVisibilityRejectsOffscreenNotchAndBelowMenuBar() {
-        let visibleAX = CGRect(x: 1386, y: 8.5, width: 22, height: 22)
-        let visibleSlot = FocusMenuBarDockLayout.appKitRect(
-            fromAXRect: visibleAX,
-            primaryScreenHeight: screen.height
-        )
-        XCTAssertTrue(
-            FocusMenuBarDockLayout.isSlotVisible(
-                focusSlotRect: visibleSlot,
-                axSlotRect: visibleAX,
-                screenFrame: screen,
-                auxiliaryTopLeftArea: auxLeft,
-                auxiliaryTopRightArea: auxRight
-            )
-        )
-
-        let notchAX = CGRect(x: 890, y: 8.5, width: 22, height: 22)
-        let notchSlot = FocusMenuBarDockLayout.appKitRect(
-            fromAXRect: notchAX,
-            primaryScreenHeight: screen.height
-        )
-        XCTAssertFalse(
-            FocusMenuBarDockLayout.isSlotVisible(
-                focusSlotRect: notchSlot,
-                axSlotRect: notchAX,
-                screenFrame: screen,
-                auxiliaryTopLeftArea: auxLeft,
-                auxiliaryTopRightArea: auxRight
-            )
-        )
-
-        let hiddenTopAX = CGRect(x: 1386, y: -12, width: 22, height: 22)
-        let hiddenTopSlot = FocusMenuBarDockLayout.appKitRect(
-            fromAXRect: hiddenTopAX,
-            primaryScreenHeight: screen.height
-        )
-        XCTAssertFalse(
-            FocusMenuBarDockLayout.isSlotVisible(
-                focusSlotRect: hiddenTopSlot,
-                axSlotRect: hiddenTopAX,
-                screenFrame: screen,
-                auxiliaryTopLeftArea: auxLeft,
-                auxiliaryTopRightArea: auxRight
-            )
-        )
-
-        let belowBarAX = CGRect(x: 1386, y: 120, width: 22, height: 22)
-        let belowBarSlot = FocusMenuBarDockLayout.appKitRect(
-            fromAXRect: belowBarAX,
-            primaryScreenHeight: screen.height
-        )
-        XCTAssertFalse(
-            FocusMenuBarDockLayout.isSlotVisible(
-                focusSlotRect: belowBarSlot,
-                axSlotRect: belowBarAX,
-                screenFrame: screen,
-                auxiliaryTopLeftArea: auxLeft,
-                auxiliaryTopRightArea: auxRight
-            )
-        )
+        let cases: [(CGRect, Bool)] = [
+            (CGRect(x: 1386, y: 8.5, width: 22, height: 22), true),
+            (CGRect(x: 890, y: 8.5, width: 22, height: 22), false),
+            (CGRect(x: 1386, y: -12, width: 22, height: 22), false),
+            (CGRect(x: 1386, y: 120, width: 22, height: 22), false)
+        ]
+        for (ax, expected) in cases {
+            let slot = FocusMenuBarDockLayout.appKitRect(fromAXRect: ax, primaryScreenHeight: screen.height)
+            XCTAssertEqual(FocusMenuBarDockLayout.isSlotVisible(focusSlotRect: slot, axSlotRect: ax, screenFrame: screen, auxiliaryTopLeftArea: auxLeft, auxiliaryTopRightArea: auxRight), expected)
+        }
     }
 
     func testMissingAnchorNeverRestoresGhostStandaloneAfterDocking() {
@@ -368,5 +319,81 @@ final class FocusMenuBarDockLayoutTests: XCTestCase {
         let view = FocusMenuBarBadgeView(frame: NSRect(origin: .zero, size: FocusMenuBarDockLayout.badgePanelSize))
         view.setStyle(.clock, policy: .allowSystemSleep, animated: false)
         XCTAssertEqual(view.badgeStyle, .clock)
+    }
+
+    @MainActor
+    func testBatteryPlacementGeometryStyleScrollAndPulse() {
+        XCTAssertNil(FocusMenuBarDockLayout.badgeStyle(for: .allowSystemSleep, scheduleEnabled: false, placement: .battery))
+        XCTAssertNil(FocusMenuBarDockLayout.badgeStyle(for: .allowSystemSleep, scheduleEnabled: true, placement: .battery))
+        XCTAssertEqual(FocusMenuBarDockLayout.badgeStyle(for: .preventSystemSleep, scheduleEnabled: false, placement: .battery), .bolt)
+        XCTAssertEqual(FocusMenuBarDockLayout.badgeStyle(for: .preventSystemSleep, scheduleEnabled: true, placement: .battery), .bolt)
+        let compact = FocusMenuBarDockLayout.appKitRect(fromAXRect: CGRect(x: 1562, y: 8.5, width: 26, height: 22), primaryScreenHeight: screen.height)
+        let wide = FocusMenuBarDockLayout.appKitRect(fromAXRect: CGRect(x: 1532, y: 8.5, width: 56, height: 22), primaryScreenHeight: screen.height)
+        let charging = FocusMenuBarDockLayout.batteryBoltPlacement(for: compact, isPluggedIn: true)
+        let unplugged = FocusMenuBarDockLayout.batteryBoltPlacement(for: compact, isPluggedIn: false)
+        XCTAssertEqual(charging.panelFrame, FocusMenuBarDockLayout.batteryBoltPlacement(for: wide, isPluggedIn: true).panelFrame)
+        XCTAssertEqual(charging.panelFrame.minX, floor(charging.panelFrame.minX))
+        XCTAssertEqual(charging.panelFrame.minX + charging.localCenter.x, compact.midX + 5.30, accuracy: 0.01)
+        XCTAssertEqual(charging.panelFrame.minY + charging.localCenter.y, compact.midY - 0.15, accuracy: 0.01)
+        XCTAssertEqual(unplugged.panelFrame.minX + unplugged.localCenter.x, compact.midX + 7.40, accuracy: 0.01)
+        XCTAssertFalse(charging.usesLargeShape)
+        let bigCharging = FocusMenuBarDockLayout.batteryBoltPlacement(for: compact, isPluggedIn: true, showsPercentage: false)
+        let bigUnplugged = FocusMenuBarDockLayout.batteryBoltPlacement(for: compact, isPluggedIn: false, showsPercentage: false)
+        XCTAssertTrue(bigCharging.usesLargeShape && bigUnplugged.usesLargeShape)
+        XCTAssertEqual(bigCharging.panelFrame.size, FocusMenuBarDockLayout.batteryBigBadgePanelSize)
+        XCTAssertEqual(bigCharging.panelFrame.minX + bigCharging.localCenter.x, compact.midX - 1.15, accuracy: 0.01)
+        XCTAssertEqual(bigCharging.panelFrame.minY + bigCharging.localCenter.y, compact.midY + 0.05, accuracy: 0.01)
+        XCTAssertEqual(bigUnplugged.panelFrame.minX + bigUnplugged.localCenter.x, compact.midX - 1.25, accuracy: 0.01)
+        let halfW = (bigCharging.boltSize.width + bigCharging.strokeWidth + bigCharging.outlineExtraWidth) / 2
+        let halfH = (bigCharging.boltSize.height + bigCharging.strokeWidth + bigCharging.outlineExtraWidth) / 2
+        XCTAssertGreaterThanOrEqual(bigCharging.localCenter.x - halfW, 0)
+        XCTAssertLessThanOrEqual(bigCharging.localCenter.x + halfW, bigCharging.panelFrame.width)
+        XCTAssertGreaterThanOrEqual(bigCharging.localCenter.y - halfH, 0)
+        XCTAssertLessThanOrEqual(bigCharging.localCenter.y + halfH, bigCharging.panelFrame.height)
+        let hit = FocusMenuBarDockLayout.batteryScrollHitRect(for: compact)
+        XCTAssertTrue(hit.contains(CGPoint(x: compact.minX + 2, y: compact.midY)) && hit.contains(CGPoint(x: charging.panelFrame.midX, y: charging.panelFrame.midY)))
+        let img = FocusMenuBarBadgeView.makeBatteryBoltImage()
+        XCTAssertFalse(img.isTemplate); XCTAssertEqual(img.size, FocusMenuBarDockLayout.batteryBadgePanelSize)
+        let view = FocusMenuBarBadgeView(frame: NSRect(origin: .zero, size: FocusMenuBarDockLayout.batteryBigBadgePanelSize))
+        view.setPlacement(.battery)
+        view.configureBatteryBolt(localCenter: bigCharging.localCenter, size: bigCharging.boltSize, strokeWidth: bigCharging.strokeWidth, outlineExtraWidth: bigCharging.outlineExtraWidth, usesLargeShape: bigCharging.usesLargeShape)
+        view.startBatteryPulse()
+        XCTAssertFalse(view.hasActiveBatteryPulse())
+        XCTAssertTrue(view.acceptsFirstMouse(for: nil))
+    }
+
+    func testBatteryPercentageWatcherDetectsToggleImmediatelyAndDeduplicates() {
+        final class Box: @unchecked Sendable {
+            let lock = NSLock(); var value = true; var events: [Bool] = []
+        }
+        let box = Box(); let exp = expectation(description: "toggle")
+        let watcher = BatteryPercentageWatcher(pollInterval: 0.01) { box.lock.lock(); defer { box.lock.unlock() }; return box.value }
+        watcher.start { next in
+            box.lock.lock(); box.events.append(next); let count = box.events.count; box.lock.unlock()
+            if count == 2 { exp.fulfill() }
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.025) { box.lock.lock(); box.value = false; box.lock.unlock() }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.065) { box.lock.lock(); box.value = true; box.lock.unlock() }
+        wait(for: [exp], timeout: 1.0); watcher.stop()
+        box.lock.lock(); let recorded = box.events; box.lock.unlock()
+        XCTAssertEqual(recorded, [false, true])
+    }
+
+    @MainActor
+    func testIndicatorToggleAndColorSwatches() {
+        XCTAssertNil(FocusMenuBarDockLayout.badgeStyle(for: .preventSystemSleep, scheduleEnabled: true, placement: .focus, indicatorEnabled: false))
+        XCTAssertNil(FocusMenuBarDockLayout.badgeStyle(for: .preventSystemSleep, scheduleEnabled: false, placement: .battery, indicatorEnabled: false))
+        XCTAssertEqual(SleepMenuBarBadgeColor.allCases.count, 5)
+        XCTAssertEqual(SleepMenuBarBadgeColor.blue.focusTint(isDarkAppearance: true, active: false), SleepMenuBarBadgeColor.blue.color)
+        var enabled = false; var picked: SleepMenuBarBadgeColor?
+        let section = SleepIndicatorPlacementSection(currentEnabled: { enabled }, currentPlacement: { .battery }, currentColor: { .red }, onEnabledChange: { enabled = $0 }, onColorChange: { picked = $0 })
+        XCTAssertTrue(section.optionsRow.isHidden); enabled = true; section.reload()
+        XCTAssertFalse(section.optionsRow.isHidden); XCTAssertEqual(section.segmentedControl.selectedSegment, 1)
+        let view = FocusMenuBarBadgeView(frame: NSRect(origin: .zero, size: FocusMenuBarDockLayout.batteryBadgePanelSize))
+        view.setPlacement(.battery); view.setIndicatorColor(.red)
+        XCTAssertEqual(view.indicatorColor, .red); XCTAssertNil(picked)
+        view.setHitTargetOnly(true)
+        XCTAssertTrue(view.isHitTargetOnly); XCTAssertGreaterThan(view.layer?.backgroundColor?.alpha ?? 0, 0)
+        view.setHitTargetOnly(false); XCTAssertFalse(view.isHitTargetOnly)
     }
 }

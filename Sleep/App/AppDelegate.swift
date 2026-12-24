@@ -35,14 +35,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.isVisible = true
+        // Stay hidden on launch so only the docked Focus/Battery indicator appears.
+        item.isVisible = Self.isRunningUnitTests
         Logger().notice("Sleep launched and created status item")
-        let initialImage = NSImage(
-            systemSymbolName: "moon",
-            accessibilityDescription: "Sleep"
-        )
-        initialImage?.isTemplate = true
-        item.button?.image = initialImage
+        if Self.isRunningUnitTests {
+            let initialImage = NSImage(systemSymbolName: "moon", accessibilityDescription: "Sleep")
+            initialImage?.isTemplate = true
+            item.button?.image = initialImage
+        }
         item.button?.imagePosition = .imageOnly
         item.button?.setAccessibilityLabel("Sleep")
         statusItem = item
@@ -98,10 +98,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             focusStatusTooltip: { [weak self] targets in self?.focusStatusTooltip(for: targets) ?? "" },
             onScheduleEnabledChange: { [weak self] in self?.menuController?.updateScheduleEnabled($0) },
-            onFocusApplicationChange: { [weak self] targets in
-                self?.focusSleepAssertionController.setFocusApplications(targets)
-                self?.focusSessionController?.selectedTargetsDidChange(targets)
-            }
+            badgePlacementProvider: { dockController?.currentPlacement ?? .load() },
+            onBadgePlacementChange: { [weak self] in self?.menuController?.updateBadgePlacement($0) },
+            indicatorEnabledProvider: { dockController?.isIndicatorEnabled ?? SleepMenuBarBadgePlacement.loadEnabled() },
+            onIndicatorEnabledChange: { [weak self] in self?.menuController?.updateIndicatorEnabled($0) },
+            indicatorColorProvider: { dockController?.currentIndicatorColor ?? .load() },
+            onIndicatorColorChange: { [weak self] in self?.menuController?.updateIndicatorColor($0) },
+            onFocusApplicationChange: { [weak self] targets in self?.focusSleepAssertionController.setFocusApplications(targets); self?.focusSessionController?.selectedTargetsDidChange(targets) }
         )
         observeFocusSessionEvents()
         if !Self.isRunningUnitTests {

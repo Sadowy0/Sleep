@@ -195,4 +195,16 @@ enum SleepSettingsStrings {
     static var focusHideOtherApplications: String {
         String(localized: "sleep.settings.focusApplication.hideOthers", defaultValue: "Hide other apps")
     }
+
+    static var indicatorTitle: String {
+        String(localized: "sleep.settings.indicator.title", defaultValue: "Indicator")
+    }
+
+    static var indicatorFocus: String {
+        String(localized: "sleep.settings.indicator.focus", defaultValue: "Focus")
+    }
+
+    static var indicatorBattery: String {
+        String(localized: "sleep.settings.indicator.battery", defaultValue: "Battery")
+    }
 }

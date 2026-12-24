@@ -3,6 +3,7 @@ import ApplicationServices
 import Foundation
 
 struct FocusMenuBarAnchorSnapshot: Equatable, Sendable {
+    var placement: SleepMenuBarBadgePlacement = .focus
     let hostRunning: Bool
     let accessibilityTrusted: Bool
     let focusSlotAXRects: [CGRect]
@@ -13,22 +14,22 @@ struct FocusMenuBarAnchorSnapshot: Equatable, Sendable {
     var focusDatabaseStatus: String = "unused"
 }
 
-/// Read-only Accessibility probe for macOS system Focus icon bounds.
-/// Prefers `com.apple.MenuBarAgent` (macOS 27+) and falls back to
-/// `com.apple.controlcenter`. Uses per-element timeouts so system UI
-/// can never stall Sleep.
+/// Read-only Accessibility probe for macOS system Focus or Battery menu-bar icon bounds.
+/// Prefers `com.apple.MenuBarAgent` (macOS 27+) and falls back to `com.apple.controlcenter`.
 enum FocusMenuBarAnchorTracker {
     private static let hostBundleIdentifiers = [
         "com.apple.MenuBarAgent",
         "com.apple.controlcenter"
     ]
     private static let focusIdentifier = "com.apple.menuextra.focusmode"
+    private static let batteryIdentifier = "com.apple.menuextra.battery"
     private static let elementTimeout: Float = 0.15
     private static let maxTraversalDepth = 3
     private static let maxVisitedNodes = 80
-    // Protected by probeLock because probes run on a single serial utility/background queue.
+    // Protected by probeLock because probes run on a single serial background queue.
     nonisolated(unsafe) private static var cachedElement: AXUIElement?
     nonisolated(unsafe) private static var cachedHostPID: pid_t = 0
+    nonisolated(unsafe) private static var cachedIdentifier = ""
     nonisolated(unsafe) private static var cachedAssertionsMTime: Date?
     nonisolated(unsafe) private static var cachedActiveModeID: String?
     nonisolated(unsafe) private static var cachedAssertionsReadable = true
@@ -40,73 +41,41 @@ enum FocusMenuBarAnchorTracker {
 
     static func invalidateDatabaseCache() {
         probeLock.lock()
-        cachedAssertionsMTime = nil
-        cachedAssertionsRetryAfter = .distantPast
-        cachedModesMTime = nil
+        cachedAssertionsMTime = nil; cachedAssertionsRetryAfter = .distantPast; cachedModesMTime = nil
         probeLock.unlock()
     }
 
-    static func probe() -> FocusMenuBarAnchorSnapshot {
+    static func invalidateAnchorCache() { clearCache() }
+
+    static func probe(placement: SleepMenuBarBadgePlacement = .focus) -> FocusMenuBarAnchorSnapshot {
+        let targetIdentifier = placement == .battery ? batteryIdentifier : focusIdentifier
         let menuBarRects = onScreenMenuBarAXRects()
         let hostApps = hostBundleIdentifiers.flatMap { identifier in
-            NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
-                .filter { !$0.isTerminated }
+            NSRunningApplication.runningApplications(withBundleIdentifier: identifier).filter { !$0.isTerminated }
         }
         guard !hostApps.isEmpty else {
             clearCache()
-            return FocusMenuBarAnchorSnapshot(
-                hostRunning: false,
-                accessibilityTrusted: AXIsProcessTrusted(),
-                focusSlotAXRects: [],
-                onScreenMenuBarAXRects: menuBarRects
-            )
+            return FocusMenuBarAnchorSnapshot(placement: placement, hostRunning: false, accessibilityTrusted: AXIsProcessTrusted(), focusSlotAXRects: [], onScreenMenuBarAXRects: menuBarRects)
         }
         guard AXIsProcessTrusted() else {
             clearCache()
-            return FocusMenuBarAnchorSnapshot(
-                hostRunning: true,
-                accessibilityTrusted: false,
-                focusSlotAXRects: [],
-                onScreenMenuBarAXRects: menuBarRects
-            )
+            return FocusMenuBarAnchorSnapshot(placement: placement, hostRunning: true, accessibilityTrusted: false, focusSlotAXRects: [], onScreenMenuBarAXRects: menuBarRects)
         }
-
-        // Fast path: 2 AX IPC calls directly against the cached Focus element instead
-        // of traversing every item in the menu bar on every poll tick.
-        if let cached = readCachedRect(validHostPIDs: Set(hostApps.map(\.processIdentifier))) {
-            return FocusMenuBarAnchorSnapshot(
-                hostRunning: true,
-                accessibilityTrusted: true,
-                focusSlotAXRects: [cached.rect],
-                glyph: cached.glyph,
-                detectedSymbolName: cached.symbolName,
-                onScreenMenuBarAXRects: menuBarRects,
-                focusDatabaseAccessDenied: cached.dbDenied,
-                focusDatabaseStatus: cached.dbStatus
-            )
+        if let cached = readCachedRect(validHostPIDs: Set(hostApps.map(\.processIdentifier)), expectedIdentifier: targetIdentifier, placement: placement) {
+            return FocusMenuBarAnchorSnapshot(placement: placement, hostRunning: true, accessibilityTrusted: true, focusSlotAXRects: [cached.rect], glyph: cached.glyph, detectedSymbolName: cached.symbolName, onScreenMenuBarAXRects: menuBarRects, focusDatabaseAccessDenied: cached.dbDenied, focusDatabaseStatus: cached.dbStatus)
         }
-
         var rects: [CGRect] = []
         var resolved: (glyph: FocusMenuBarGlyph, symbolName: String?, dbDenied: Bool, dbStatus: String) = (.unknown, nil, false, "unused")
         for app in hostApps {
-            if let found = focusItem(for: app.processIdentifier) {
-                cache(element: found.element, hostPID: app.processIdentifier)
+            if let found = menuExtraItem(for: app.processIdentifier, identifier: targetIdentifier) {
+                cache(element: found.element, hostPID: app.processIdentifier, identifier: targetIdentifier)
                 rects.append(found.rect)
-                resolved = focusGlyph(for: found.element)
+                if placement == .focus { resolved = focusGlyph(for: found.element) }
                 break
             }
         }
         if rects.isEmpty { clearCache() }
-        return FocusMenuBarAnchorSnapshot(
-            hostRunning: true,
-            accessibilityTrusted: true,
-            focusSlotAXRects: rects,
-            glyph: resolved.glyph,
-            detectedSymbolName: resolved.symbolName,
-            onScreenMenuBarAXRects: menuBarRects,
-            focusDatabaseAccessDenied: resolved.dbDenied,
-            focusDatabaseStatus: resolved.dbStatus
-        )
+        return FocusMenuBarAnchorSnapshot(placement: placement, hostRunning: true, accessibilityTrusted: true, focusSlotAXRects: rects, glyph: resolved.glyph, detectedSymbolName: resolved.symbolName, onScreenMenuBarAXRects: menuBarRects, focusDatabaseAccessDenied: resolved.dbDenied, focusDatabaseStatus: resolved.dbStatus)
     }
 
     static func onScreenMenuBarAXRects() -> [CGRect]? {
@@ -127,20 +96,24 @@ enum FocusMenuBarAnchorTracker {
     }
 
     private static func readCachedRect(
-        validHostPIDs: Set<pid_t>
+        validHostPIDs: Set<pid_t>,
+        expectedIdentifier: String,
+        placement: SleepMenuBarBadgePlacement
     ) -> (rect: CGRect, glyph: FocusMenuBarGlyph, symbolName: String?, dbDenied: Bool, dbStatus: String)? {
         probeLock.lock()
         let element = cachedElement
         let pid = cachedHostPID
+        let identifier = cachedIdentifier
         probeLock.unlock()
-        guard let element, validHostPIDs.contains(pid) else { return nil }
+        guard let element, validHostPIDs.contains(pid), identifier == expectedIdentifier else { return nil }
         AXUIElementSetMessagingTimeout(element, elementTimeout)
-        guard stringAttribute(element, kAXIdentifierAttribute as CFString) == focusIdentifier,
+        guard stringAttribute(element, kAXIdentifierAttribute as CFString) == expectedIdentifier,
               let rect = rectAttribute(element),
               rect.width > 4, rect.width < 120, rect.height > 4, rect.height < 60 else {
             clearCache()
             return nil
         }
+        guard placement == .focus else { return (rect, .unknown, nil, false, "battery") }
         let resolved = focusGlyph(for: element)
         return (rect, resolved.glyph, resolved.symbolName, resolved.dbDenied, resolved.dbStatus)
     }
@@ -281,64 +254,49 @@ enum FocusMenuBarAnchorTracker {
         return (matched, mode.symbol, false, "ok:\(mode.symbol)")
     }
 
-    private static func cache(element: AXUIElement, hostPID: pid_t) {
+    private static func cache(element: AXUIElement, hostPID: pid_t, identifier: String) {
         probeLock.lock()
-        cachedElement = element
-        cachedHostPID = hostPID
+        cachedElement = element; cachedHostPID = hostPID; cachedIdentifier = identifier
         probeLock.unlock()
     }
 
     private static func clearCache() {
         probeLock.lock()
-        cachedElement = nil
-        cachedHostPID = 0
+        cachedElement = nil; cachedHostPID = 0; cachedIdentifier = ""
         probeLock.unlock()
     }
 
-    private static func focusItem(for pid: pid_t) -> (element: AXUIElement, rect: CGRect)? {
+    private static func menuExtraItem(for pid: pid_t, identifier: String) -> (element: AXUIElement, rect: CGRect)? {
         let application = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(application, elementTimeout)
         var extrasValue: AnyObject?
-        guard AXUIElementCopyAttributeValue(
-            application,
-            kAXExtrasMenuBarAttribute as CFString,
-            &extrasValue
-        ) == .success,
-              let extrasBar = extrasValue,
-              CFGetTypeID(extrasBar) == AXUIElementGetTypeID() else {
-            return nil
-        }
+        guard AXUIElementCopyAttributeValue(application, kAXExtrasMenuBarAttribute as CFString, &extrasValue) == .success,
+              let extrasBar = extrasValue, CFGetTypeID(extrasBar) == AXUIElementGetTypeID() else { return nil }
         var visitedNodes = 0
         // swiftlint:disable:next force_cast
-        return findFocusElement(in: extrasBar as! AXUIElement, depth: 0, visitedNodes: &visitedNodes)
+        return findElement(in: extrasBar as! AXUIElement, identifier: identifier, depth: 0, visitedNodes: &visitedNodes)
     }
 
-    private static func findFocusElement(
+    private static func findElement(
         in element: AXUIElement,
+        identifier targetIdentifier: String,
         depth: Int,
         visitedNodes: inout Int
     ) -> (element: AXUIElement, rect: CGRect)? {
         guard visitedNodes < maxVisitedNodes else { return nil }
         visitedNodes += 1
         AXUIElementSetMessagingTimeout(element, elementTimeout)
-        if let identifier = stringAttribute(element, kAXIdentifierAttribute as CFString),
-           identifier == focusIdentifier,
+        if stringAttribute(element, kAXIdentifierAttribute as CFString) == targetIdentifier,
            let rect = rectAttribute(element),
            rect.width > 4, rect.width < 120, rect.height > 4, rect.height < 60 {
             return (element, rect)
         }
         guard depth < maxTraversalDepth else { return nil }
         var childrenValue: AnyObject?
-        guard AXUIElementCopyAttributeValue(
-            element,
-            kAXChildrenAttribute as CFString,
-            &childrenValue
-        ) == .success,
-              let children = childrenValue as? [AXUIElement] else {
-            return nil
-        }
+        guard AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &childrenValue) == .success,
+              let children = childrenValue as? [AXUIElement] else { return nil }
         for child in children {
-            if let match = findFocusElement(in: child, depth: depth + 1, visitedNodes: &visitedNodes) { return match }
+            if let match = findElement(in: child, identifier: targetIdentifier, depth: depth + 1, visitedNodes: &visitedNodes) { return match }
         }
         return nil
     }

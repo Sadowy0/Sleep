@@ -6,18 +6,20 @@ Sleep is a **free, open-source** (MIT) native macOS menu-bar utility for control
 
 ## How It Works
 
-Instead of sitting next to your other icons permanently, **Sleep docks directly onto the macOS system Focus crescent moon** (with a graceful standalone menu-bar icon fallback whenever Accessibility permission is not yet enabled):
+Instead of sitting next to your other icons permanently, **Sleep docks directly onto the macOS system Focus icon or onto the system Battery icon** (with a graceful standalone menu-bar icon fallback whenever Accessibility permission is not yet enabled):
 
-- **Scroll or swipe over the Focus icon** (vertically or horizontally) to toggle system sleep once per gesture. Trackpad momentum is ignored; wheel ticks within 250 ms count as one gesture.
-- **System sleep ON (normal):** no Sleep badge is drawn — you see only the clean macOS Focus moon (when Daily Schedule is off).
-- **System sleep OFF (Mac stays awake):** a compact lightning bolt badge animates into the top-right hollow of the Focus crescent moon (`0.40 s` draw-in / `0.22 s` retract, respecting Reduce Motion, zero idle CPU).
-- **Daily Schedule ON:** a refined solid clock badge (`25%` smaller than v1) stays visible in the top-right hollow regardless of the current sleep policy so you can always tell the schedule is active.
-- **Left-click the badge** (or fallback status icon) to open the **direct menu** with **Focus application** (horizontally scrollable multi-select icon row of non-system apps sorted heaviest-first on the left, selected apps pinned left, single-line live status with tooltip) and **Daily Schedule** — no extra intermediate menu, no `Turn on sleep` item, and no `Hide other apps` clutter.
+- **Choose Indicator placement (Focus or Battery) & color:** Toggle the visual indicator **ON/OFF** from the direct menu (even when hidden, the exact spot stays clickable and scrollable), switch between **Focus** and **Battery**, and pick from **5 vivid Display-P3 colors** (Green, Blue, Yellow, Red, White).
+- **Battery mode (`%` & no `%`):** Displays a crisp black-outlined lightning bolt in your chosen color — compact right-side cutout when Battery percentage is shown, or large centered bolt when hidden (instantaneous `ByHost` + `cfprefsd` watcher).
+- **Scroll or swipe over Focus or Battery** (vertically or horizontally) to toggle system sleep once per gesture. Trackpad momentum is ignored; wheel ticks within 250 ms count as one gesture.
+- **System sleep ON (normal):** no Sleep badge is drawn (when Daily Schedule is off on Focus).
+- **System sleep OFF (Mac stays awake):** on Focus, a compact lightning bolt badge animates into the top-right corner (`0.66 s` sky-to-ground strike, respecting Reduce Motion, zero idle CPU); on Battery, the solid colored bolt stays visible.
+- **Daily Schedule ON:** on Focus, a refined solid clock badge stays visible in the top-right hollow regardless of the current sleep policy so you can always tell the schedule is active.
+- **Left-click the indicator** (or fallback status icon) to open the **direct menu** with **Focus application** (horizontally scrollable multi-select icon row of non-system apps sorted heaviest-first on the left, selected apps pinned left, single-line live status with tooltip), **Daily Schedule**, and **Indicator** (ON/OFF toggle, Focus/Battery switch, 5 color swatches).
 - **Right-click / Control-click** opens the compact context menu (**Start at login** and **Quit Sleep**).
 
-| Direct menu (compact) | Daily Schedule expanded | Focus dock & context menu |
+| Direct menu (compact) | Daily Schedule expanded | Battery, Focus & colors |
 | --- | --- | --- |
-| ![Compact direct menu with Focus application and Daily Schedule toggle](Media/menu-focus-collapsed.png) | ![Expanded Daily Schedule 24-hour timeline with hover badge and quick presets](Media/menu-daily-schedule.png) | ![System Focus dock states and right-click context menu](Media/menubar-states.png) |
+| ![Compact direct menu with Focus application, Daily Schedule, and Indicator](Media/menu-focus-collapsed.png) | ![Expanded Daily Schedule 24-hour timeline with blue clock badge on Focus](Media/menu-daily-schedule.png) | ![Battery % and no % comparison, 5 neon colors, Focus modes, and context menu](Media/menubar-states.png) |
 
 ## Features
 
